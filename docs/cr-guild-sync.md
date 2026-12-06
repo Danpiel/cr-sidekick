@@ -18,7 +18,7 @@ feature:
 | Feature    | Direction   | What                                                                    |
 |------------|-------------|-------------------------------------------------------------------------|
 | `loot`     | both        | reserves to the game, awards to the site (cr-loot-sync.md)              |
-| `roster`   | game → site | joins, leaves, kicks, invites, promotions, demotions seen in game chat  |
+| `roster`   | game → site | joins, leaves, kicks, invites, promotions, demotions (game's guild log) |
 | `bank`     | game → site | guild bank tabs' contents, money and transaction log                    |
 | `calendar` | game → site | the in-game guild calendar (guild events and announcements)             |
 | `events`   | site → game | upcoming site events, which an officer can add to the in-game calendar  |
@@ -62,9 +62,14 @@ request, and are idempotent: sending the same body again changes nothing.
   - `invite`: `actor` invited `name`; the invitee has not joined yet.
   - `promote` and `demote`: `actor` changed `name`'s rank to `rank` (the rank's name).
   - `join` and `leave` have no actor.
-- `name` and `actor` are character names as the game prints them (first name, no realm).
-- `uid` is unique per recording client. Several officers may see the same change: the site treats events of the
-  same `kind` and `name` within 10 minutes as one and keeps the first.
+- `name` and `actor` are character names as the game prints them, no realm: on WoW Forever a first name and a
+  surname ("Sarkicist Ion"). The site matches them to its roster by name and surname, else by a unique first name.
+- Since addon 1.6.0 the events come from the game's guild event log, which gives an entry's age only in whole hours
+  (old ones in days and months), so `at` is approximate. Their `uid` is `r1-` and a hash of the kind, name, actor,
+  rank and the hour: two clients reading the same entry in the same hour send the same uid. A client without the
+  log reads the game chat, with a uid unique per recording client (`<player GUID>-<time>-<counter>`).
+- Several officers may see the same change: the site treats events of the same `kind` and `name` (and `rank` for
+  `promote` and `demote`) within 2 hours as one and keeps the first.
 - The site matches a game `join`, `leave` or `kick` with the roster change its Armory worker notices: it adds the
   actor and the exact time to that change instead of showing it twice.
 
@@ -143,8 +148,10 @@ ChronicleCompanionForeverDB.guild = {
 	Version = 1,
 	Counter = 12,
 	Roster = {   -- roster changes, kept 60 days
+		{ Uid = "r1-…", Kind = "promote", Name = "Ты Жив", Actor = "Sarkicist Ion", Rank = "Рейдер",
+		  Guild = "Chain Reaction", At = 1796413200, Seen = 1796416800 }, -- from the guild log; Seen: the addon's own
 		{ Uid = "Player-1234-0ABC-1796413531-7", Kind = "kick", Name = "Тошка", Actor = "Данпиэль", Rank = "",
-		  Guild = "Chain Reaction", At = 1796413531 },
+		  Guild = "Chain Reaction", At = 1796413531 },                    -- from the chat (a client without the log)
 	},
 	Bank = {     -- the last look at the bank
 		At = 1796413531, Guild = "Chain Reaction", Money = 12345678,
