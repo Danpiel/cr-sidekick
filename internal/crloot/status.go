@@ -71,14 +71,15 @@ type FeatureStatus struct {
 
 // Notes: what moved, in FeatureStatus.Note.
 const (
-	NoteRaidsWritten     = "raids_written"     // loot: Count raids written to LootSync.lua
-	NoteAwardsUploaded   = "awards_uploaded"   // loot: Count awards the site took
-	NoteEventsWritten    = "events_written"    // events: Count events written to LootSync.lua
-	NoteRosterUploaded   = "roster_uploaded"   // roster: Count roster changes the site took
-	NoteBankUploaded     = "bank_uploaded"     // bank: Count tabs plus log entries the site took
-	NoteBankStale        = "bank_stale"        // bank: as bank_uploaded, but the site already had newer tabs
-	NoteCalendarUploaded = "calendar_uploaded" // calendar: Count events in the uploaded calendar
-	NoteCalendarStale    = "calendar_stale"    // calendar: the site already had a newer read
+	NoteRaidsWritten      = "raids_written"       // loot: Count raids written to LootSync.lua
+	NoteAwardsUploaded    = "awards_uploaded"     // loot: Count awards the site took
+	NoteRaidEditsUploaded = "raid_edits_uploaded" // loot: Count raids changed in game that the site took
+	NoteEventsWritten     = "events_written"      // events: Count events written to LootSync.lua
+	NoteRosterUploaded    = "roster_uploaded"     // roster: Count roster changes the site took
+	NoteBankUploaded      = "bank_uploaded"       // bank: Count tabs plus log entries the site took
+	NoteBankStale         = "bank_stale"          // bank: as bank_uploaded, but the site already had newer tabs
+	NoteCalendarUploaded  = "calendar_uploaded"   // calendar: Count events in the uploaded calendar
+	NoteCalendarStale     = "calendar_stale"      // calendar: the site already had a newer read
 )
 
 // Reasons: the machine-readable problems and outcomes in Status.Message and
@@ -149,6 +150,9 @@ const (
 	// NoticeAwardsRejected: the site rejected Count awards for good. Detail:
 	// the site's first reason, may be "".
 	NoticeAwardsRejected = "awards_rejected"
+	// NoticeRaidEditsRejected: the site rejected Count raid edits from the game
+	// for good. Detail: the first reason.
+	NoticeRaidEditsRejected = "raid_edits_rejected"
 	// NoticeWrongGuild: the site refused data of another guild. Detail: the
 	// guild as the game shows it. Once per guild per sign-in.
 	NoticeWrongGuild = "wrong_guild"

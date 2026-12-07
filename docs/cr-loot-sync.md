@@ -1,13 +1,15 @@
 # Chain Reaction loot sync (v1)
 
 Sidekick carries raid loot between the guild site **https://cr.danpiel.net** and the WoW Forever addon
-**ChronicleCompanionForever** (its loot module, `/crl` in game). The guild distributes loot by
+**Chain Reaction Companion** (its loot module, `/cr` in game, `/crl` too; the addon's folder and SavedVariables keep
+the name `ChronicleCompanionForever`). The guild distributes loot by
 **SR > MS+1 > OS**: soft reserves first, then main-spec rolls where each main-spec win adds +1 for the rest
 of the raid and the fewest +1 win, then off-spec rolls.
 
 ```
 cr.danpiel.net ──GET /api/loot/sync──▶ Sidekick ──writes──▶ Interface/AddOns/ChronicleCompanionForever/LootSync.lua
                ◀─POST /api/loot/awards─ Sidekick ◀─reads── WTF/Account/*/SavedVariables/ChronicleCompanionForever.lua
+               ◀─POST /api/loot/raids──
 ```
 
 An addon cannot reach the network. WoW reads the addon's Lua files at login and at every `/reload`, and
@@ -17,6 +19,10 @@ writes SavedVariables at `/reload`, logout and exit. So:
   (or logs in) to load the latest reserves, hard reserves and the raid's awards (for the +1 counts).
 - **awards out**: the addon records every award in its SavedVariables; after the next `/reload`, logout or
   exit Sidekick sees the file change and uploads the new, changed or undone awards.
+- **raid edits out**: an officer closes or opens a raid's soft reserves, finishes it, or changes its title,
+  start or reserves per character on the addon's Raid tab; the addon keeps the edit as pending and Sidekick
+  uploads it the same way. After the site took it Sidekick fetches the sync again and writes `LootSync.lua` with
+  the changed raid and `uploaded.raids`, so the next `/reload` shows the raid as the site has it.
 
 The feature is separate from Chronicle: its own sign-in, its own server, and none of its data goes into
 `ChronicleCompanionForeverDB.collections` (which Sidekick drains to Chronicle).
@@ -92,7 +98,7 @@ Bearer. Supports `If-None-Match` (the answer carries an `ETag`; `304` when uncha
 - `signups` are the characters signed up for the raid who come (`status` `yes`) or may come (`maybe`); those who
   said no are left out. Earliest answer first. `name` and `slug` as in `reserves`; `role` is `tank`, `healer` or
   `dps`; `group` is the raid group an officer put the character in, from 1, or 0 for none. The addon invites them
-  (`/crl`, the Raid tab). A site from before this field sends no `signups`: Sidekick writes an empty list.
+  (`/cr`, the Raid tab). A site from before this field sends no `signups`: Sidekick writes an empty list.
 - `items` names the reserved, hard-reserved and awarded items, keyed by item id as a string.
 
 ### Awards: `POST /api/loot/awards`
@@ -115,6 +121,29 @@ one result per award, in order.
   (case-insensitive); of several, the one signed up for the raid.
 - `rejected` is final for that version of the award (no raid, unknown character, bad kind): Sidekick logs it
   and does not send it again until the award changes. Any non-200 answer is retried later.
+
+### Raid edits: `POST /api/loot/raids`
+
+Bearer, officer. JSON body, at most 50 edits:
+
+```json
+{"edits": [{"uid": "Player-5826-0A1B2C3D-1764870000-4", "raid": 42, "status": "locked", "title": "MC",
+  "starts": 1764870000, "sr": 2, "at": 1764870000, "by": "Данпиэль"}]}
+```
+
+→ `200 {"results": [{"uid": "…", "status": "updated" | "unchanged" | "rejected", "raid": 42, "error": "…"}]}`, one
+result per edit, in order.
+
+- `raid` is the site's raid id. `status` (`open`, `locked`, `done`), `title`, `starts` (Unix seconds) and `sr`
+  (soft reserves per character) are each left out when unchanged; `at` is when the addon last changed the edit,
+  `by` the character who made it (the site logs it).
+- The site applies an edit whole, by the rules of the raid's page: a known status, a title of 1 to 80
+  characters, `sr` 1 to 3, a start within a year of now. `updated` when it changed the raid, `unchanged` when the
+  raid already was so, `rejected` with the reason otherwise (unknown raid included). All three are final for that
+  version of the edit; any non-200 answer is retried later. The raid's Discord post follows by itself.
+- Last writer wins: an edit is applied over what the page changed meanwhile. Reserves opened again after the
+  raid's automatic lock time are closed again by the next sync, as on the page; move the start or the lock.
+- Under the `loot` switch, like the awards.
 
 ## Files in the game folder
 
@@ -184,10 +213,34 @@ ChronicleCompanionForeverDB = {
 - `Uid` is unique per award; `Raid` and `Zone` are 0 when the addon had no site raid; `Slug` is "" when not
   known; `Kind` is `sr`, `ms` or `os`; `Roll` is 0 without a roll; `At` and `Changed` are Unix seconds.
 - `Deleted = true` marks an award undone in game (a tombstone, kept so the site removes it too).
-- Other keys of `loot` (settings, counters) are the addon's own; Sidekick ignores them.
+- Other keys of `loot` (settings, counters) are the addon's own; Sidekick ignores them, except `RaidEdits`.
 - The file is the game's own serialization (`["key"] = value,`, `-- [n]` comments after array items).
   Sidekick only reads it and never writes it.
 
 Sidekick uploads an award when its `Uid` is new to it or its fingerprint (all the fields above) differs
 from the last one the site accepted or rejected. It reads every account's file of every configured Forever
 folder, so awards of all accounts are uploaded.
+
+The raid edits are next to the awards, one record per raid edited:
+
+```lua
+		["RaidEdits"] = {
+			{
+				["Uid"] = "Player-5826-0A1B2C3D-1764870000-4",
+				["Raid"] = 42,
+				["Changed"] = 1764870000,
+				["By"] = "Данпиэль",
+				["Status"] = "locked",
+				["Title"] = "MC",
+				["Starts"] = 1764870000,
+				["SR"] = 2,
+			}, -- [1]
+		},
+```
+
+- `Status`, `Title`, `Starts` and `SR` are each absent when unchanged. A later edit of the same raid before it
+  reached the site updates the same record: the same `Uid`, a new `Changed`, the fields merged.
+- Sidekick uploads a record when its `Uid` is new or its fingerprint (all its fields) differs from the version
+  the site last answered for, from every account's file; records without `Uid` or `Raid` are skipped.
+- The addon drops a record once `uploaded.raids` in `LootSync.lua` is at least its `Changed`
+  (docs/cr-guild-sync.md, "uploaded"): the site has answered it and the raids in the file show it.

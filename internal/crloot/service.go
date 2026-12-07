@@ -149,6 +149,9 @@ type Service struct {
 	uploaded       *Uploaded       // loaded from the Ledger on first use
 	wrongGuild     map[string]bool // guilds the site refused, for this sign-in
 	notifiedUpload bool
+	// raidsStale: the site took a raid edit after the last sync answer, which
+	// so does not show it yet.
+	raidsStale bool
 }
 
 // New loads the saved sign-in and returns an idle Service; call Run.
@@ -377,6 +380,27 @@ func (s *Service) pass(ctx context.Context, c *api, f Features, pr *passResult) 
 		if authError(first) {
 			return first
 		}
+		changed, err := s.syncRaidEdits(ctx, c, scan, pr)
+		if err != nil && (first == nil || authError(err)) {
+			first = err
+		}
+		if authError(first) {
+			return first
+		}
+		if changed {
+			// The site took raids changed in game: its answer of this pass is
+			// out of date. Ask again, so LootSync.lua shows the change before
+			// uploaded.raids tells the addon the site has it.
+			s.raidsStale = true
+			edited := pr.moves[FeatureLoot]
+			if err := s.syncReserves(ctx, c, f, pr); err != nil && (first == nil || authError(err)) {
+				first = err
+			}
+			pr.moves[FeatureLoot] = edited // the status tells of the edits, not of the raids they changed
+			if authError(first) {
+				return first
+			}
+		}
 	}
 	if err := s.syncGuild(ctx, c, f, scan, pr); err != nil {
 		return err // 401 or 403
@@ -495,6 +519,7 @@ func (s *Service) syncReserves(ctx context.Context, c *api, f Features, pr *pass
 	} else if s.last == nil {
 		return fmt.Errorf("%w: 304 to an unconditional request", errBadResponse)
 	}
+	s.raidsStale = false // this answer came after every raid edit the site took
 	s.render(f)
 	raids, _ := lootSyncParts(s.last, f)
 	s.mu.Lock()
@@ -623,10 +648,9 @@ func (s *Service) readSaved(path string) bool {
 		return true
 	}
 	body, err := os.ReadFile(path)
-	var awards []Award
-	var guild GuildData
+	var d savedData
 	if err == nil {
-		awards, guild, err = decodeSaved(body)
+		d, err = decodeSaved(body)
 	}
 	if err != nil {
 		f.ok = false
@@ -636,9 +660,9 @@ func (s *Service) readSaved(path string) bool {
 		}
 		return false
 	}
-	*f = savedFile{size: info.Size(), modTime: info.ModTime(), awards: awards, guild: guild, ok: true}
-	s.cfg.Logger.Info("read addon SavedVariables", "path", path, "awards", len(awards),
-		"roster", len(guild.Roster), "bank_log", len(guild.BankLog), "bank", guild.Bank != nil, "calendar", guild.Calendar != nil)
+	*f = savedFile{size: info.Size(), modTime: info.ModTime(), awards: d.awards, raidEdits: d.raidEdits, guild: d.guild, ok: true}
+	s.cfg.Logger.Info("read addon SavedVariables", "path", path, "awards", len(d.awards), "raid_edits", len(d.raidEdits),
+		"roster", len(d.guild.Roster), "bank_log", len(d.guild.BankLog), "bank", d.guild.Bank != nil, "calendar", d.guild.Calendar != nil)
 	return true
 }
 
@@ -704,12 +728,18 @@ func (s *Service) noteUploaded(f Features, scan savedScan) bool {
 		if f.Calendar && at > up.Calendar && calendarAnswered(file.guild.Calendar, sent) {
 			up.Calendar = at
 		}
+		// Raids only once the sync answer shows the edits: the addon drops an
+		// edit it holds as pending when uploaded.raids reaches its Changed.
+		if f.Loot && !s.raidsStale && at > up.Raids && raidEditsAnswered(file.raidEdits, scan, sent) {
+			up.Raids = at
+		}
 	}
 	if up == old {
 		return false
 	}
 	s.uploaded = &up
-	s.cfg.Logger.Info("guild sync upload times", "awards", up.Awards, "roster", up.Roster, "bank", up.Bank, "calendar", up.Calendar)
+	s.cfg.Logger.Info("guild sync upload times", "awards", up.Awards, "roster", up.Roster, "bank", up.Bank, "calendar", up.Calendar,
+		"raids", up.Raids)
 	if s.cfg.Ledger != nil {
 		if err := s.cfg.Ledger.SaveUploaded(s.cfg.Server, up); err != nil {
 			s.cfg.Logger.Error("save the guild sync upload times", "err", err)
@@ -775,7 +805,7 @@ func (s *Service) syncAwards(ctx context.Context, c *api, scan savedScan, pr *pa
 	dirty := false
 	if scan.complete { // forget uids no file has any more
 		for uid := range sent {
-			if strings.HasPrefix(uid, guildKeyPrefix) {
+			if strings.HasPrefix(uid, guildKeyPrefix) || strings.HasPrefix(uid, raidEditKeyPrefix) {
 				continue
 			}
 			if _, ok := awards[uid]; !ok {

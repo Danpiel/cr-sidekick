@@ -1,7 +1,7 @@
 # Chain Reaction guild sync
 
 Sidekick is the bridge between the guild site [cr.danpiel.net](https://cr.danpiel.net) and the WoW Forever addon
-ChronicleCompanionForever. The addon cannot do HTTP, so Sidekick carries data both ways through files:
+Chain Reaction Companion (`/cr`; folder and SavedVariables `ChronicleCompanionForever`). The addon cannot do HTTP, so Sidekick carries data both ways through files:
 
 ```
 site ──GET /api/loot/sync──▶ Sidekick ──LootSync.lua──▶ addon (raids, upcoming events, features)
@@ -118,7 +118,7 @@ Answer: `{"status": "updated|stale", "events": 3}`.
 ChronicleLootSync = {
 	version = 1, site = "…", guild = "…", generated = 1796413531,
 	features = { loot = true, roster = true, bank = true, calendar = true, events = true },
-	uploaded = { awards = 1796413531, roster = 1796413531, bank = 1796410020, calendar = 0 },
+	uploaded = { awards = 1796413531, roster = 1796413531, bank = 1796410020, calendar = 0, raids = 0 },
 	raids = { … },
 	events = {
 		{ id = "raid-12", title = "Огненные Недра", starts = 1796420700, kind = "raid", zoneName = "Огненные Недра",
@@ -138,6 +138,11 @@ time is on the site (or was refused), and an entry recorded later is still waiti
 `0`: nothing uploaded yet, or the feature is switched off. With several accounts it is the newest such file of
 all. After an upload Sidekick rewrites `LootSync.lua` with the new times and its last sync answer, so the next
 `/reload` shows them.
+
+`raids` is the same for the raid edits (`loot.RaidEdits`, docs/cr-loot-sync.md), with one more condition: it
+moves only in a pass whose sync answer came after the site took the edits, so the `raids` of the same file
+already show them. The addon drops an edit it keeps as pending once `uploaded.raids` is at least the edit's
+`Changed`. It is 0 while loot is switched off.
 
 ## SavedVariables additions
 

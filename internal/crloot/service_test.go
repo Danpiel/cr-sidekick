@@ -47,6 +47,13 @@ type fakeSite struct {
 	bankTabs     string                      // the bank answer's "tabs"
 	calStatus    string                      // the calendar answer's "status"
 	guildVerdict func(uid string) Result
+
+	// The raid edits: what was posted, as sent and decoded, and the answer
+	// to each (it may change the site's raids, under mu).
+	raidPosts   [][]RaidEdit
+	raidRaw     []map[string]any
+	raidStatus  int // 0 means 200
+	raidVerdict func(RaidEdit) Result
 }
 
 func newFakeSite(t *testing.T) *fakeSite {
@@ -182,6 +189,34 @@ func newFakeSite(t *testing.T) *fakeSite {
 		require.LessOrEqual(t, len(req.Events), MaxGuildEntriesPerRequest)
 		f.calPosts = append(f.calPosts, req)
 		writeJSON(w, http.StatusOK, map[string]any{"status": f.calStatus, "events": len(req.Events)})
+	}))
+	mux.HandleFunc("POST /api/loot/raids", auth(func(w http.ResponseWriter, r *http.Request) {
+		require.Equal(t, "application/json", r.Header.Get("Content-Type"))
+		body, err := io.ReadAll(r.Body)
+		require.NoError(t, err)
+		var req struct {
+			Edits []RaidEdit `json:"edits"`
+		}
+		require.NoError(t, json.Unmarshal(body, &req))
+		require.LessOrEqual(t, len(req.Edits), MaxRaidEditsPerRequest)
+		var raw map[string]any
+		require.NoError(t, json.Unmarshal(body, &raw))
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.raidPosts = append(f.raidPosts, req.Edits)
+		f.raidRaw = append(f.raidRaw, raw)
+		if f.raidStatus != 0 {
+			writeJSON(w, f.raidStatus, map[string]string{"error": "nope"})
+			return
+		}
+		results := make([]Result, len(req.Edits))
+		for i, e := range req.Edits {
+			results[i] = Result{UID: e.UID, Status: "updated", Raid: e.Raid}
+			if f.raidVerdict != nil {
+				results[i] = f.raidVerdict(e)
+			}
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"results": results})
 	}))
 	f.srv = httptest.NewServer(mux)
 	t.Cleanup(f.srv.Close)
@@ -526,7 +561,7 @@ func TestSyncReservesAndAwards(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, h.site.srv.URL, reopened.Get().CRLootServer)
 	require.Equal(t, map[string]string{"uid-1": first.Fingerprint(), "uid-2": second.Fingerprint()}, reopened.Get().CRLootSent)
-	require.Equal(t, map[string]int64{"awards": saved.ModTime().Unix(), "roster": 0, "bank": 0, "calendar": 0},
+	require.Equal(t, map[string]int64{"awards": saved.ModTime().Unix(), "roster": 0, "bank": 0, "calendar": 0, "raids": 0},
 		reopened.Get().CRLootUploaded)
 
 	// Nothing changed: a conditional GET, no upload, the file untouched.

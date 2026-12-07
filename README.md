@@ -16,7 +16,7 @@
 > 2026-12-06, because it does far more than send logs to Chronicle. Combat logs go to
 > [Forever Logs](https://foreverlogs.gg) by default (Chronicle stays one switch away, see [Forever Logs](#forever-logs));
 > on top of that it carries raid loot and guild data between the guild site [cr.danpiel.net](https://cr.danpiel.net)
-> and the WoW Forever addon [Danpiel/ChronicleCompanionForever](https://github.com/Danpiel/ChronicleCompanionForever)
+> and the WoW Forever addon Chain Reaction Companion ([Danpiel/ChronicleCompanionForever](https://github.com/Danpiel/ChronicleCompanionForever))
 > (see [Chain Reaction guild sync](#chain-reaction-guild-sync)). Releases are Windows and Linux only, signed with the
 > project's own update key: it updates itself from its own releases only.
 >
@@ -80,7 +80,8 @@ links.
 ## Chain Reaction guild sync
 
 For the guild Chain Reaction, Sidekick is the bridge between the guild site [cr.danpiel.net](https://cr.danpiel.net)
-and the WoW Forever addon ChronicleCompanionForever: the game has no internet, so Sidekick carries the data both
+and the WoW Forever addon Chain Reaction Companion (`/cr` in game; its folder and saved data keep the name
+ChronicleCompanionForever): the game has no internet, so Sidekick carries the data both
 ways. While connected it writes what the site sends to
 `Interface/AddOns/ChronicleCompanionForever/LootSync.lua` in every Forever folder that has the addon (the addon
 reads it at login or /reload), and uploads what the addon saved in
@@ -89,12 +90,13 @@ reads it at login or /reload), and uploads what the addon saved in
 | Data | Direction |
 | --- | --- |
 | Soft and hard reserves, loot awards | both ways |
+| Raid edits: soft reserves closed or opened, raid finished, title, time, reserves per character | game to site |
 | Roster changes: joins, leaves, kicks, invites, rank changes | game to site |
 | Guild bank: tabs, gold and the bank log | game to site |
 | The in-game guild calendar | game to site |
 | Upcoming raids and events from the site | site to game |
 
-Each kind has its own switch on the **Guild sync** page; a switch that is off stops both the addon's collecting
+Each kind has its own switch on the **Guild sync** page (raid edits go with loot); a switch that is off stops both the addon's collecting
 and the transfer on this computer. The guild master and officers connect from the same page; this sign-in is
 separate from Chronicle's. The page also installs or updates the addon in each Forever folder with one click,
 from the newest [release](https://github.com/Danpiel/ChronicleCompanionForever/releases/latest), keeping the

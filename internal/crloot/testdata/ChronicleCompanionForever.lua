@@ -44,6 +44,28 @@ false, -- [1]
 ["channel"] = "RAID_WARNING",
 ["threshold"] = 4,
 },
+["RaidEdits"] = {
+{
+["Uid"] = "Player-5826-0A1B2C3D-1764870000-4",
+["Raid"] = 42,
+["Changed"] = 1764870100,
+["By"] = "Данпиэль",
+["Status"] = "locked",
+["SR"] = 2,
+}, -- [1]
+{
+["Uid"] = "Player-5826-0A1B2C3D-1764870000-5",
+["Raid"] = 43,
+["Changed"] = 1764870200,
+["By"] = "Данпиэль",
+["Title"] = "БВЛ \"второй\" заход",
+["Starts"] = 1764960000,
+}, -- [2]
+{
+["Raid"] = 44,
+["Status"] = "done",
+}, -- [3]
+},
 ["Awards"] = {
 {
 ["Uid"] = "Player-5826-0A1B2C3D-1764870000-3",

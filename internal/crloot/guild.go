@@ -120,21 +120,28 @@ func fingerprint(fields ...any) string {
 // GuildFromSavedVariables decodes ChronicleCompanionForeverDB.guild. Entries
 // without a Uid are skipped.
 func GuildFromSavedVariables(src []byte) (GuildData, error) {
-	_, guild, err := decodeSaved(src)
-	return guild, err
+	d, err := decodeSaved(src)
+	return d.guild, err
 }
 
-// decodeSaved reads the loot awards and the guild data of one file.
-func decodeSaved(src []byte) ([]Award, GuildData, error) {
+// savedData is what one SavedVariables file holds for Sidekick.
+type savedData struct {
+	awards    []Award
+	raidEdits []RaidEdit
+	guild     GuildData
+}
+
+// decodeSaved reads the loot awards, the raid edits and the guild data of one file.
+func decodeSaved(src []byte) (savedData, error) {
 	globals, err := DecodeSavedVariables(src)
 	if err != nil {
-		return nil, GuildData{}, err
+		return savedData{}, err
 	}
 	db, ok := globals[dbGlobal].(*Table)
 	if !ok {
-		return nil, GuildData{}, errNoDB
+		return savedData{}, errNoDB
 	}
-	return awardsFromDB(db), guildFromDB(db), nil
+	return savedData{awards: awardsFromDB(db), raidEdits: raidEditsFromDB(db), guild: guildFromDB(db)}, nil
 }
 
 func guildFromDB(db *Table) GuildData {
@@ -232,6 +239,7 @@ type savedScan struct {
 	// scan may still exist.
 	complete  bool
 	awards    map[string]Award
+	raidEdits map[string]RaidEdit
 	roster    map[string]RosterEvent
 	bankLog   map[string]BankLogEntry
 	banks     map[string]*BankSnapshot     // by guild
@@ -244,7 +252,7 @@ type savedScan struct {
 // undo a newer change.
 func mergeSaved(files map[string]*savedFile) savedScan {
 	out := savedScan{
-		awards: mergeAwards(files), roster: map[string]RosterEvent{}, bankLog: map[string]BankLogEntry{},
+		awards: mergeAwards(files), raidEdits: mergeRaidEdits(files), roster: map[string]RosterEvent{}, bankLog: map[string]BankLogEntry{},
 		banks: map[string]*BankSnapshot{}, calendars: map[string]*CalendarSnapshot{},
 	}
 	for _, f := range files {

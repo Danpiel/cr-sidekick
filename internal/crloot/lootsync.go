@@ -84,13 +84,17 @@ type Uploaded struct {
 	Roster   int64 `json:"roster"`
 	Bank     int64 `json:"bank"`
 	Calendar int64 `json:"calendar"`
+	// Raids is of the raid edits (docs/cr-loot-sync.md): it moves only in a
+	// pass whose sync answer came after the edits were taken, so once it is at
+	// least an edit's Changed, the raids in LootSync.lua show that edit.
+	Raids int64 `json:"raids"`
 }
 
 // written is u as a LootSync.lua with the switches f holds it: a switched-off
 // part is 0.
 func (u Uploaded) written(f Features) Uploaded {
 	if !f.Loot {
-		u.Awards = 0
+		u.Awards, u.Raids = 0, 0
 	}
 	if !f.Roster {
 		u.Roster = 0
@@ -227,8 +231,8 @@ func RenderLootSync(server string, sync *SyncResponse, f Features, up Uploaded) 
 	fmt.Fprintf(&b, "\tgenerated = %d,\n", sync.Generated)
 	fmt.Fprintf(&b, "\tfeatures = { loot = %t, roster = %t, bank = %t, calendar = %t, events = %t },\n",
 		f.Loot, f.Roster, f.Bank, f.Calendar, f.Events)
-	fmt.Fprintf(&b, "\tuploaded = { awards = %d, roster = %d, bank = %d, calendar = %d },\n",
-		up.Awards, up.Roster, up.Bank, up.Calendar)
+	fmt.Fprintf(&b, "\tuploaded = { awards = %d, roster = %d, bank = %d, calendar = %d, raids = %d },\n",
+		up.Awards, up.Roster, up.Bank, up.Calendar, up.Raids)
 	if len(raids) == 0 {
 		b.WriteString("\traids = {},\n")
 	} else {

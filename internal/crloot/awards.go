@@ -54,8 +54,8 @@ var errNoDB = errors.New(dbGlobal + " not found")
 // Every other key, collections included, is ignored. Awards without a Uid are
 // skipped.
 func AwardsFromSavedVariables(src []byte) ([]Award, error) {
-	awards, _, err := decodeSaved(src)
-	return awards, err
+	d, err := decodeSaved(src)
+	return d.awards, err
 }
 
 func awardsFromDB(db *Table) []Award {
@@ -111,12 +111,13 @@ func luaInt(v any) int64 {
 
 // savedFile caches the data of one SavedVariables file by its size and time.
 type savedFile struct {
-	size    int64
-	modTime time.Time
-	awards  []Award
-	guild   GuildData
-	ok      bool   // the cached data is from the current size and time
-	failed  string // the size/time whose read failure was logged
+	size      int64
+	modTime   time.Time
+	awards    []Award
+	raidEdits []RaidEdit
+	guild     GuildData
+	ok        bool   // the cached data is from the current size and time
+	failed    string // the size/time whose read failure was logged
 }
 
 // savedVariablesPaths lists WTF/Account/*/SavedVariables/ChronicleCompanionForever.lua

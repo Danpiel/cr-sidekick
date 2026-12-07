@@ -11,9 +11,14 @@ func TestGuildFromRealisticSavedVariables(t *testing.T) {
 	t.Parallel()
 	src, err := os.ReadFile("testdata/ChronicleCompanionForever.lua")
 	require.NoError(t, err)
-	awards, guild, err := decodeSaved(src)
+	d, err := decodeSaved(src)
 	require.NoError(t, err)
+	awards, guild := d.awards, d.guild
 	require.Len(t, awards, 3, "the loot awards next to the guild data")
+	require.Equal(t, []RaidEdit{
+		{UID: "Player-5826-0A1B2C3D-1764870000-4", Raid: 42, Status: "locked", SR: 2, At: 1764870100, By: "Данпиэль"},
+		{UID: "Player-5826-0A1B2C3D-1764870000-5", Raid: 43, Title: `БВЛ "второй" заход`, Starts: 1764960000, At: 1764870200, By: "Данпиэль"},
+	}, d.raidEdits, "the raid edits; the one without a Uid is skipped")
 
 	require.Equal(t, []RosterEvent{
 		{UID: "Player-1234-0ABC-1796413531-7", Kind: "kick", Name: "Тошка", Actor: "Данпиэль", Guild: "Chain Reaction", At: 1796413531},
