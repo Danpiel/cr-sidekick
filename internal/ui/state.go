@@ -144,6 +144,7 @@ type Guild struct {
 	Features      []Feature
 	AddonLatest   string // the newest addon release, "" while unknown
 	AddonChecking bool
+	AddonAuto     bool // a newer release is installed by itself while the game is closed
 }
 
 // Feature is one thing the bridge carries, with its switch and what it moved last.
@@ -185,6 +186,7 @@ type Actions interface {
 	SyncGuild()
 	SetFeature(key string, on bool)
 	InstallAddon(path string)
+	SetAddonAuto(on bool)
 }
 
 // NoActions does nothing; it stands in for the app where the window is only drawn.
@@ -214,3 +216,4 @@ func (NoActions) DisconnectGuild()         {}
 func (NoActions) SyncGuild()               {}
 func (NoActions) SetFeature(string, bool)  {}
 func (NoActions) InstallAddon(string)      {}
+func (NoActions) SetAddonAuto(bool)        {}

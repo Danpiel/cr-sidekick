@@ -85,6 +85,9 @@ type State struct {
 	// CRFeaturesOff lists the guild sync features (crloot.Feature*) switched
 	// off on this computer; every other feature is on.
 	CRFeaturesOff []string `json:"cr_features_off,omitempty"`
+	// AddonAutoUpdateOff stops Sidekick from updating the guild addon by
+	// itself; the Update button still works.
+	AddonAutoUpdateOff bool `json:"addon_auto_update_off,omitempty"`
 	// UploadTarget is where combat logs go: "foreverlogs" (Forever Logs, the default
 	// when empty) or "chronicle".
 	UploadTarget string `json:"upload_target,omitempty"`

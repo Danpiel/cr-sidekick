@@ -172,6 +172,7 @@ func demo(lang string, now time.Time) ui.State {
 				{Key: "events", On: false},
 			},
 			AddonLatest: "1.3.0",
+			AddonAuto:   true,
 		},
 	}
 }

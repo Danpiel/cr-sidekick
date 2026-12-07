@@ -80,7 +80,11 @@ Bearer. Supports `If-None-Match` (the answer carries an `ETag`; `304` when uncha
 - `raids`: those not done that start between 3 days ago and 14 days ahead, and done raids that started in
   the last 24 hours; soonest first.
 - `zone` is the site's zone (Wowhead's id), `instance` the game's instance id (`GetInstanceInfo()` 8th
-  return: MC 409, Onyxia 249, BWL 469, ZG 309, AQ20 509, AQ40 531, Naxxramas 533).
+  return: MC 409, Onyxia 249, BWL 469, ZG 309, AQ20 509, AQ40 531, Naxxramas 533). WoW Forever's own raids have
+  no Wowhead zone: Hyjal Summit is zone 90001 and Barrow Deeps 90002, the site's own ids, and their `instance`
+  is 0 until their map ids are known; the addon then matches such a raid by its time alone (within 12 hours).
+  The addon's loot window opens by itself only for the master looter in an instance that has a raid here
+  (`LootCore.GuildRaid`), unless its settings say otherwise.
 - `name` is the character's first name, as the game shows it in rolls and chat; `slug` is the site's
   character key.
 - `awards` are the raid's awards on the site, for the +1 counts: `uid` is the addon's when the award came

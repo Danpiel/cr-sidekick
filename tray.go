@@ -62,8 +62,10 @@ type app struct {
 
 	mu     sync.Mutex
 	status engine.Status
-	tray   trayItems
-	ready  bool
+	// statusSeen is set by the engine's first status: until then whether the game runs is not known.
+	statusSeen bool
+	tray       trayItems
+	ready      bool
 
 	updateLink    string
 	updateVersion string
@@ -95,6 +97,8 @@ type app struct {
 	addonChecking bool
 	addonBusy     map[string]bool
 	addonErr      map[string]string
+	// addonAutoMu keeps one automatic update pass at a time.
+	addonAutoMu sync.Mutex
 
 	// stopOnce logs why Sidekick quits, once: the first reason given is the real one.
 	stopOnce sync.Once
@@ -591,8 +595,14 @@ func (a *app) current() engine.Status {
 
 func (a *app) onStatus(s engine.Status) {
 	a.mu.Lock()
-	a.status = s
+	was, first := gameRunning(a.status.State), !a.statusSeen
+	a.status, a.statusSeen = s, true
 	a.mu.Unlock()
+	// The guild addon updates itself while no game runs: at launch once the engine has looked, and when the game
+	// closes.
+	if (first || was) && !gameRunning(s.State) {
+		go a.autoUpdateAddon()
+	}
 	a.render()
 }
 

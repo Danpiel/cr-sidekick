@@ -98,7 +98,9 @@ Each kind has its own switch on the **Guild sync** page; a switch that is off st
 and the transfer on this computer. The guild master and officers connect from the same page; this sign-in is
 separate from Chronicle's. The page also installs or updates the addon in each Forever folder with one click,
 from the newest [release](https://github.com/Danpiel/ChronicleCompanionForever/releases/latest), keeping the
-replaced version in `Interface/ChronicleSidekick-Backup`. `-loot-server` or `CR_LOOT_URL` points it at another
+replaced version in `Interface/ChronicleSidekick-Backup`. Sidekick looks for a new release at launch and every 6
+hours and, unless **Update automatically** is off, updates an installed addon by itself while the game is closed
+(right after it closes, when it was running); development copies (links, git checkouts) are never touched. `-loot-server` or `CR_LOOT_URL` points it at another
 site for development. See [the loot sync contract](docs/cr-loot-sync.md) and
 [the guild sync contract](docs/cr-guild-sync.md) for the endpoints and file formats.
 

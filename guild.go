@@ -86,7 +86,7 @@ func capitalize(s string) string {
 }
 
 func (a *app) guildState(st store.State) ui.Guild {
-	g := ui.Guild{Server: hostOf(crloot.DefaultServer)}
+	g := ui.Guild{Server: hostOf(crloot.DefaultServer), AddonAuto: !st.AddonAutoUpdateOff}
 	a.addonMu.Lock()
 	g.AddonLatest = a.addonRelease.Version
 	g.AddonChecking = a.addonChecking
@@ -206,6 +206,63 @@ func (a *app) checkAddonOnce(ctx context.Context) {
 		a.logger.Info("guild addon release", "version", rel.Version)
 	}
 	a.refreshUI()
+	if err == nil {
+		a.autoUpdateAddon()
+	}
+}
+
+// autoUpdateAddon updates the guild addon by itself in every WoW Forever folder that has an older version. Only
+// while no game runs: the game reads its addons' files at start, and a /reload over a swapped folder would load new
+// files under the old .toc. With the game running it waits for onStatus, which calls it again when the game closes.
+// Folders without the addon and development copies are left alone, as is everything when the switch is off.
+func (a *app) autoUpdateAddon() {
+	if !a.addonAutoMu.TryLock() {
+		return // a pass is under way
+	}
+	defer a.addonAutoMu.Unlock()
+	if a.stateDebug || a.store.Get().AddonAutoUpdateOff {
+		return // the state debug mode's statuses are made up
+	}
+	a.mu.Lock()
+	seen, running := a.statusSeen, gameRunning(a.status.State)
+	a.mu.Unlock()
+	if !seen || running {
+		return
+	}
+	a.addonMu.Lock()
+	rel := a.addonRelease
+	a.addonMu.Unlock()
+	if rel.ZipURL == "" {
+		return // not checked yet: checkAddonOnce calls again
+	}
+	for _, dir := range addonUpdatesFor(a.lootInstallDirs(), rel) {
+		a.logger.Info("updating the guild addon by itself", "dir", dir, "to", rel.Version)
+		a.installAddon(dir, true)
+	}
+}
+
+// addonUpdatesFor lists the folders of dirs whose guild addon is older than rel: not those without the addon, nor
+// development copies.
+func addonUpdatesFor(dirs []string, rel addon.Release) []string {
+	var out []string
+	for _, dir := range dirs {
+		if found, ok := addon.Find(dir); ok && !found.Dev && addon.Newer(rel.Version, found.Version) {
+			out = append(out, dir)
+		}
+	}
+	return out
+}
+
+// SetAddonAuto switches the guild addon's automatic updates on this computer.
+func (a *app) SetAddonAuto(on bool) {
+	if err := a.store.Update(func(s *store.State) { s.AddonAutoUpdateOff = !on }); err != nil {
+		a.logger.Error("save addon auto update", "err", err)
+	}
+	a.logger.Info("guild addon auto update", "on", on)
+	a.refreshUI()
+	if on {
+		go a.autoUpdateAddon()
+	}
 }
 
 // addonState is the guild addon in one WoW Forever folder, for the window.
@@ -225,7 +282,11 @@ func (a *app) addonState(installDir string) ui.Addon {
 
 // InstallAddon installs or updates the guild addon in a WoW Forever folder, keeping the replaced version as a
 // backup in Interface/ChronicleSidekick-Backup.
-func (a *app) InstallAddon(installDir string) {
+func (a *app) InstallAddon(installDir string) { a.installAddon(installDir, false) }
+
+// installAddon is InstallAddon; auto marks an update Sidekick started by itself, whose failure shows in the window
+// and the log but pops up no notification (it would every few hours while the cause lasts).
+func (a *app) installAddon(installDir string, auto bool) {
 	a.addonMu.Lock()
 	if a.addonBusy == nil {
 		a.addonBusy, a.addonErr = map[string]bool{}, map[string]string{}
@@ -259,8 +320,10 @@ func (a *app) InstallAddon(installDir string) {
 	}
 	a.addonMu.Unlock()
 	if err != nil {
-		a.logger.Error("install guild addon", "dir", installDir, "err", err)
-		a.notify("CR Sidekick", a.t("dialog.addonFailed", a.t(addonErrKey(err))))
+		a.logger.Error("install guild addon", "dir", installDir, "auto", auto, "err", err)
+		if !auto {
+			a.notify("CR Sidekick", a.t("dialog.addonFailed", a.t(addonErrKey(err))))
+		}
 	} else {
 		a.logger.Info("installed guild addon", "dir", installDir, "version", rel.Version)
 		a.notify("CR Sidekick", a.t("dialog.addonDone", rel.Version, installDir))

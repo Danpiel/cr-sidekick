@@ -15,6 +15,7 @@ import (
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 
+	"github.com/Danpiel/cr-sidekick/internal/addon"
 	"github.com/Danpiel/cr-sidekick/internal/i18n"
 )
 
@@ -465,7 +466,10 @@ func (u *UI) addonCard(gtx C, s State) D {
 		body := []layout.Widget{
 			func(gtx C) D { return u.cardTitle(gtx, i18n.T(L, "addon.title"), right) },
 			func(gtx C) D { return u.para(gtx, i18n.T(L, "addon.text")) },
+			func(gtx C) D { return u.addonAutoRow(gtx, L, g.AddonAuto) },
 		}
+		// With automatic updates on, a newer release waits for the game to close.
+		waiting := g.AddonAuto && s.Game.Running
 		n := 0
 		for _, f := range s.Folders {
 			if !f.Forever {
@@ -473,7 +477,7 @@ func (u *UI) addonCard(gtx C, s State) D {
 			}
 			f := f
 			n++
-			body = append(body, hline, func(gtx C) D { return u.addonRow(gtx, L, f, g.AddonLatest) })
+			body = append(body, hline, func(gtx C) D { return u.addonRow(gtx, L, f, g.AddonLatest, waiting) })
 		}
 		if n == 0 {
 			body = append(body, func(gtx C) D { return u.text(gtx, 13, font.Normal, colWarn, i18n.T(L, "addon.noForever")) })
@@ -482,9 +486,27 @@ func (u *UI) addonCard(gtx C, s State) D {
 	})
 }
 
-func (u *UI) addonRow(gtx C, L string, f Folder, latest string) D {
+// addonAutoRow is the switch for the addon's automatic updates.
+func (u *UI) addonAutoRow(gtx C, L string, on bool) D {
+	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+		layout.Flexed(1, func(gtx C) D {
+			return column(gtx, 3,
+				func(gtx C) D { return u.line(gtx, 14, font.SemiBold, colText, i18n.T(L, "addon.auto")) },
+				func(gtx C) D { return u.para(gtx, i18n.T(L, "addon.autoDesc")) },
+			)
+		}),
+		hspace(16),
+		layout.Rigid(func(gtx C) D {
+			return u.toggle(gtx, "addon:auto", on, true, func(on bool) { u.act.SetAddonAuto(on) })
+		}),
+	)
+}
+
+// addonRow is the addon in one Forever folder; waiting says a newer release is held back until the game closes.
+func (u *UI) addonRow(gtx C, L string, f Folder, latest string, waiting bool) D {
 	a := f.Addon
 	id := "addon:" + f.Path
+	newer := a.Installed && latest != "" && addon.Newer(latest, a.Version)
 	var action layout.Widget
 	switch {
 	case a.Busy:
@@ -495,7 +517,7 @@ func (u *UI) addonRow(gtx C, L string, f Folder, latest string) D {
 		action = func(gtx C) D {
 			return u.button(gtx, id, btnPrimary, i18n.T(L, "addon.install"), latest != "", func() { u.act.InstallAddon(f.Path) })
 		}
-	case latest != "" && newerVersion(latest, a.Version):
+	case newer:
 		action = func(gtx C) D {
 			return u.button(gtx, id, btnPrimary, i18n.T(L, "addon.update", latest), true, func() { u.act.InstallAddon(f.Path) })
 		}
@@ -512,6 +534,12 @@ func (u *UI) addonRow(gtx C, L string, f Folder, latest string) D {
 			return column(gtx, 3,
 				func(gtx C) D { return u.line(gtx, 14, font.SemiBold, colText, folderTitle(f)) },
 				func(gtx C) D { return u.line(gtx, 12.5, font.Normal, stateCol, state) },
+				func(gtx C) D {
+					if !waiting || !newer || a.Dev || a.Busy {
+						return D{}
+					}
+					return u.text(gtx, 12.5, font.Normal, colDim, i18n.T(L, "addon.waiting", latest))
+				},
 				func(gtx C) D {
 					if a.Err == "" {
 						return D{}
@@ -936,43 +964,6 @@ func sizeText(L string, n int64) string {
 		s = strings.Replace(s, ".", ",", 1)
 	}
 	return s + " " + i18n.T(L, units[i])
-}
-
-// newerVersion reports whether version a is newer than b; both are dotted numbers, maybe with a leading v.
-func newerVersion(a, b string) bool {
-	pa, pb := versionParts(a), versionParts(b)
-	for i := 0; i < len(pa) || i < len(pb); i++ {
-		var x, y int
-		if i < len(pa) {
-			x = pa[i]
-		}
-		if i < len(pb) {
-			y = pb[i]
-		}
-		if x != y {
-			return x > y
-		}
-	}
-	return false
-}
-
-func versionParts(v string) []int {
-	v = strings.TrimPrefix(strings.TrimSpace(v), "v")
-	if i := strings.IndexAny(v, "-+ "); i >= 0 {
-		v = v[:i]
-	}
-	var out []int
-	for _, p := range strings.Split(v, ".") {
-		n := 0
-		for _, r := range p {
-			if r < '0' || r > '9' {
-				break
-			}
-			n = n*10 + int(r-'0')
-		}
-		out = append(out, n)
-	}
-	return out
 }
 
 // reasonText words a machine reason ("offline", "http:502", "wrong_guild:Name") in the language; anything else is
