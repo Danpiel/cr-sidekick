@@ -91,12 +91,13 @@ reads it at login or /reload), and uploads what the addon saved in
 | --- | --- |
 | Soft and hard reserves, loot awards | both ways |
 | Raid edits: soft reserves closed or opened, raid finished, title, time, reserves per character | game to site |
+| Raid signups made in game: coming or not, spec and soft reserves, handed to an officer's addon | game to site |
 | Roster changes: joins, leaves, kicks, invites, rank changes | game to site |
 | Guild bank: tabs, gold and the bank log | game to site |
 | The in-game guild calendar | game to site |
-| Upcoming raids and events from the site | site to game |
+| Upcoming raids (with their signups and loot lists) and events from the site | site to game |
 
-Each kind has its own switch on the **Guild sync** page (raid edits go with loot); a switch that is off stops both the addon's collecting
+Each kind has its own switch on the **Guild sync** page (raid edits and signups go with loot); a switch that is off stops both the addon's collecting
 and the transfer on this computer. The guild master and officers connect from the same page; this sign-in is
 separate from Chronicle's. The page also installs or updates the addon in each Forever folder with one click,
 from the newest [release](https://github.com/Danpiel/ChronicleCompanionForever/releases/latest), keeping the

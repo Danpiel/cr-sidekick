@@ -19,6 +19,12 @@ func TestGuildFromRealisticSavedVariables(t *testing.T) {
 		{UID: "Player-5826-0A1B2C3D-1764870000-4", Raid: 42, Status: "locked", SR: 2, At: 1764870100, By: "Данпиэль"},
 		{UID: "Player-5826-0A1B2C3D-1764870000-5", Raid: 43, Title: `БВЛ "второй" заход`, Starts: 1764960000, At: 1764870200, By: "Данпиэль"},
 	}, d.raidEdits, "the raid edits; the one without a Uid is skipped")
+	require.Equal(t, []GameSignup{
+		{UID: "42:Тошка", Raid: 42, Name: "Тошка", Status: "yes", Spec: "priest_healer", Reserves: []int64{18814, 17076},
+			At: 1764870000, Changed: 1764870050, By: "Данпиэль"},
+		{UID: "42:Вася", Raid: 42, Name: "Вася", Status: "no", Reserves: []int64{}, At: 1764870100, Changed: 1764870150, By: "Данпиэль"},
+		{UID: "43:Данпиэль", Raid: 43, Name: "Данпиэль", Status: "maybe", At: 1764870200, Changed: 1764870200, By: "Данпиэль"},
+	}, d.signups, "the signups taken in game: an empty Reserves stays an empty list, an absent one nil; the one without a Name is skipped")
 
 	require.Equal(t, []RosterEvent{
 		{UID: "Player-1234-0ABC-1796413531-7", Kind: "kick", Name: "Тошка", Actor: "Данпиэль", Guild: "Chain Reaction", At: 1796413531},

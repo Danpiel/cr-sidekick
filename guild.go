@@ -73,6 +73,11 @@ func (a *app) lootNotice(n crloot.Notice) {
 		if n.Detail != "" {
 			msg += " " + n.Detail
 		}
+	case crloot.NoticeSignupsRejected:
+		msg = i18n.T(l, "notice.signups_rejected", n.Count)
+		if n.Detail != "" {
+			msg += " " + n.Detail
+		}
 	default:
 		msg = i18n.T(l, "notice."+n.Kind)
 		if strings.Contains(msg, "%s") {

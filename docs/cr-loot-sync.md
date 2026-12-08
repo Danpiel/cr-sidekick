@@ -10,6 +10,7 @@ of the raid and the fewest +1 win, then off-spec rolls.
 cr.danpiel.net ──GET /api/loot/sync──▶ Sidekick ──writes──▶ Interface/AddOns/ChronicleCompanionForever/LootSync.lua
                ◀─POST /api/loot/awards─ Sidekick ◀─reads── WTF/Account/*/SavedVariables/ChronicleCompanionForever.lua
                ◀─POST /api/loot/raids──
+               ◀─POST /api/loot/signups─
 ```
 
 An addon cannot reach the network. WoW reads the addon's Lua files at login and at every `/reload`, and
@@ -23,6 +24,11 @@ writes SavedVariables at `/reload`, logout and exit. So:
   start or reserves per character on the addon's Raid tab; the addon keeps the edit as pending and Sidekick
   uploads it the same way. After the site took it Sidekick fetches the sync again and writes `LootSync.lua` with
   the changed raid and `uploaded.raids`, so the next `/reload` shows the raid as the site has it.
+- **signups out**: a member signs up for a raid in game, with the spec and the soft reserves, on the addon's
+  Raid tab. A member has no Sidekick: their addon hands the signup over to an officer's addon in the game
+  (addon messages, the addon's own protocol, docs/raid.md of the addon), which keeps it in `loot.Signups`;
+  an officer's own signups go there directly. Sidekick uploads them like the raid edits, and `uploaded.signups`
+  tells the addon when the site has them.
 
 The feature is separate from Chronicle: its own sign-in, its own server, and none of its data goes into
 `ChronicleCompanionForeverDB.collections` (which Sidekick drains to Chronicle).
@@ -76,7 +82,11 @@ Bearer. Supports `If-None-Match` (the answer carries an `ETag`; `304` when uncha
       "reserves": [{"item": 18814, "name": "Тошка", "slug": "тошка-фамилия"}],
       "hard": [{"item": 17204, "note": "банк гильдии"}],
       "awards": [{"uid": "site-17", "item": 18814, "name": "Тошка", "slug": "тошка-фамилия", "kind": "ms", "at": 1764870000}],
-      "signups": [{"name": "Тошка", "slug": "тошка-фамилия", "status": "yes", "role": "healer", "group": 2}],
+      "signups": [{"name": "Тошка", "slug": "тошка-фамилия", "status": "yes", "role": "healer", "group": 2,
+        "spec": "priest_healer"}],
+      "declined": [{"name": "Вася", "slug": "вася-фамилия"}],
+      "locks": 1764866400,
+      "loot": [{"boss": "Magmadar", "items": [18203, 17065]}, {"boss": "С нескольких боссов", "items": [18264]}],
       "items": {"18814": {"name": "Choker of the Fire Lord", "quality": 4}}
     }
   ]
@@ -99,7 +109,22 @@ Bearer. Supports `If-None-Match` (the answer carries an `ETag`; `304` when uncha
   said no are left out. Earliest answer first. `name` and `slug` as in `reserves`; `role` is `tank`, `healer` or
   `dps`; `group` is the raid group an officer put the character in, from 1, or 0 for none. The addon invites them
   (`/cr`, the Raid tab). A site from before this field sends no `signups`: Sidekick writes an empty list.
-- `items` names the reserved, hard-reserved and awarded items, keyed by item id as a string.
+  `spec` is the spec the character comes as, a site spec key (below), or `""` when none was chosen.
+- `declined` are the characters who said they cannot come (`no`), earliest first: not to invite, but a member's
+  addon shows them their own answer. Absent from older sites: Sidekick writes an empty list.
+- `locks` is when the site closes the soft reserves by itself (Unix seconds), `0` for no such time.
+- `loot` is the raid's loot list for soft reserves as the raid's page has it, boss by boss in the order of the
+  raid: the reservable drops and the items members added, without the ones officers took off the list. An item
+  several bosses drop is in a group of its own, `"С нескольких боссов"`, after the bosses; items added by hand
+  without a boss are in `"Добавлено вручную"`. Hard-reserved items stay on it (`hard` says which). Absent from
+  older sites: Sidekick writes an empty list.
+- `items` names the reserved, hard-reserved and awarded items and every item of `loot`, keyed by item id as a
+  string.
+- Spec keys are the site's (`wow.Spec`, the sims' list), with the role each gives on the site:
+  `warrior_dps` (dps), `warrior_protection` (tank), `paladin_holy` (healer), `paladin_protection` (tank),
+  `paladin_retribution` (dps), `hunter_dps`, `rogue_dps`, `priest_healer` (healer), `priest_dps`,
+  `shaman_elemental`, `shaman_enhancement`, `shaman_restoration` (healer), `mage_dps`, `warlock_dps`,
+  `druid_balance`, `druid_feralcat`, `druid_feralbear` (tank), `druid_restoration` (healer); the others dps.
 
 ### Awards: `POST /api/loot/awards`
 
@@ -145,6 +170,38 @@ result per edit, in order.
   raid's automatic lock time are closed again by the next sync, as on the page; move the start or the lock.
 - Under the `loot` switch, like the awards.
 
+### Signups from the game: `POST /api/loot/signups`
+
+Bearer, officer. JSON body, at most 50 signups:
+
+```json
+{"signups": [{"uid": "42:Тошка", "raid": 42, "name": "Тошка", "status": "yes", "spec": "priest_healer",
+  "reserves": [18814, 17076], "at": 1764870000, "by": "Данпиэль"}]}
+```
+
+→ `200 {"results": [{"uid": "42:Тошка", "status": "updated" | "unchanged" | "rejected", "raid": 42, "slug": "тошка-фамилия",
+"reserves": [18814], "error": "…"}]}`, one result per signup, in order.
+
+- `uid` is the record's (`<raid>:<name>`); `raid` the site's raid id; `name` the character's first name as the
+  game shows it (the sender of the addon message, or the officer); `status` `yes`, `maybe` or `no`; `spec` a spec
+  key of the character's class, or absent to keep the one the site has; `reserves` the item ids the character
+  wants reserved in that raid, the whole set (`[]` for none), or absent to leave its reserves alone; `at` when the
+  member last changed it, `by` the officer whose addon took it (the site logs `игра · <by>`).
+- The site finds the character by `name` in the guild roster and applies the signup by the rules of the raid's
+  page: the raid not done, the character at the raid level (or signed up already). The spec, when given and of
+  the character's class, sets the role. With `no` the site drops the character's reserves in the raid, as the
+  page does.
+- `reserves` are applied only while the raid's soft reserves are open: the site takes back the character's
+  reserves not in the set and adds the new ones in the set's order, up to the raid's `sr`, skipping items not on
+  the raid's `loot` list or hard-reserved. `reserves` in the answer is what the character holds after it; `error`
+  says what was skipped (the reserves closed, an item not on the list, over the limit), with `status` still
+  `updated` or `unchanged` when the signup itself was taken.
+- `rejected` with the reason when the signup was not taken (unknown raid or character, the raid done, below the
+  raid level, an unknown status). All three are final for that version of the record; any non-200 answer is
+  retried later. The raid's Discord post follows by itself.
+- Last writer wins against the page and Discord, as with the raid edits.
+- Under the `loot` switch, like the awards.
+
 ## Files in the game folder
 
 ### `Interface/AddOns/ChronicleCompanionForever/LootSync.lua` (Sidekick writes)
@@ -168,7 +225,10 @@ ChronicleLootSync = {
 			reserves = { { item = 18814, name = "Тошка", slug = "тошка-фамилия" } },
 			hard = { { item = 17204, note = "банк гильдии" } },
 			awards = { { uid = "site-17", item = 18814, name = "Тошка", slug = "тошка-фамилия", kind = "ms", at = 1764870000 } },
-			signups = { { name = "Тошка", slug = "тошка-фамилия", status = "yes", role = "healer", group = 2 } },
+			signups = { { name = "Тошка", slug = "тошка-фамилия", status = "yes", role = "healer", group = 2, spec = "priest_healer" } },
+			declined = { { name = "Вася", slug = "вася-фамилия" } },
+			locks = 1764866400,
+			loot = { { boss = "Magmadar", items = { 18203, 17065 } }, { boss = "С нескольких боссов", items = { 18264 } } },
 			items = { [18814] = { name = "Choker of the Fire Lord", quality = 4 } },
 		},
 	},
@@ -213,7 +273,8 @@ ChronicleCompanionForeverDB = {
 - `Uid` is unique per award; `Raid` and `Zone` are 0 when the addon had no site raid; `Slug` is "" when not
   known; `Kind` is `sr`, `ms` or `os`; `Roll` is 0 without a roll; `At` and `Changed` are Unix seconds.
 - `Deleted = true` marks an award undone in game (a tombstone, kept so the site removes it too).
-- Other keys of `loot` (settings, counters) are the addon's own; Sidekick ignores them, except `RaidEdits`.
+- Other keys of `loot` (settings, counters) are the addon's own; Sidekick ignores them, except `RaidEdits` and
+  `Signups`.
 - The file is the game's own serialization (`["key"] = value,`, `-- [n]` comments after array items).
   Sidekick only reads it and never writes it.
 
@@ -244,3 +305,31 @@ The raid edits are next to the awards, one record per raid edited:
   the site last answered for, from every account's file; records without `Uid` or `Raid` are skipped.
 - The addon drops a record once `uploaded.raids` in `LootSync.lua` is at least its `Changed`
   (docs/cr-guild-sync.md, "uploaded"): the site has answered it and the raids in the file show it.
+
+The signups taken in game are next to them, one record per raid and character:
+
+```lua
+		["Signups"] = {
+			{
+				["Uid"] = "42:Тошка",
+				["Raid"] = 42,
+				["Name"] = "Тошка",
+				["Status"] = "yes",
+				["Spec"] = "priest_healer",
+				["Reserves"] = { 18814, 17076 },
+				["At"] = 1764870000,
+				["Changed"] = 1764870000,
+				["By"] = "Данпиэль",
+			}, -- [1]
+		},
+```
+
+- `Spec` and `Reserves` are each absent when the member left them as they were; an empty `Reserves` (`{}`)
+  takes all of the character's reserves back. `At` is when the member made the signup (their addon's time),
+  `Changed` when the officer's addon last updated the record, `By` the officer. A newer signup of the same
+  character for the same raid replaces the record whole (the same `Uid`, a new `Changed`).
+- Sidekick uploads a record when its `Uid` is new or its fingerprint (all its fields) differs from the version
+  the site last answered for, from every account's file; records without `Uid`, `Raid` or `Name` are skipped. It
+  sends `uid`, `raid`, `name`, `status`, `spec`, `reserves`, `at` and `by`.
+- The addon drops a record once `uploaded.signups` in `LootSync.lua` is at least its `Changed`, as with the raid
+  edits.

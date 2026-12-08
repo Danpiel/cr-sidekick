@@ -54,6 +54,12 @@ type fakeSite struct {
 	raidRaw     []map[string]any
 	raidStatus  int // 0 means 200
 	raidVerdict func(RaidEdit) Result
+
+	// The signups taken in game, likewise.
+	signupPosts   [][]GameSignup
+	signupRaw     []map[string]any
+	signupStatus  int // 0 means 200
+	signupVerdict func(GameSignup) signupResult
 }
 
 func newFakeSite(t *testing.T) *fakeSite {
@@ -214,6 +220,34 @@ func newFakeSite(t *testing.T) *fakeSite {
 			results[i] = Result{UID: e.UID, Status: "updated", Raid: e.Raid}
 			if f.raidVerdict != nil {
 				results[i] = f.raidVerdict(e)
+			}
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"results": results})
+	}))
+	mux.HandleFunc("POST /api/loot/signups", auth(func(w http.ResponseWriter, r *http.Request) {
+		require.Equal(t, "application/json", r.Header.Get("Content-Type"))
+		body, err := io.ReadAll(r.Body)
+		require.NoError(t, err)
+		var req struct {
+			Signups []GameSignup `json:"signups"`
+		}
+		require.NoError(t, json.Unmarshal(body, &req))
+		require.LessOrEqual(t, len(req.Signups), MaxSignupsPerRequest)
+		var raw map[string]any
+		require.NoError(t, json.Unmarshal(body, &raw))
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.signupPosts = append(f.signupPosts, req.Signups)
+		f.signupRaw = append(f.signupRaw, raw)
+		if f.signupStatus != 0 {
+			writeJSON(w, f.signupStatus, map[string]string{"error": "nope"})
+			return
+		}
+		results := make([]signupResult, len(req.Signups))
+		for i, x := range req.Signups {
+			results[i] = signupResult{Result: Result{UID: x.UID, Status: "updated", Raid: x.Raid}}
+			if f.signupVerdict != nil {
+				results[i] = f.signupVerdict(x)
 			}
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"results": results})
@@ -561,7 +595,7 @@ func TestSyncReservesAndAwards(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, h.site.srv.URL, reopened.Get().CRLootServer)
 	require.Equal(t, map[string]string{"uid-1": first.Fingerprint(), "uid-2": second.Fingerprint()}, reopened.Get().CRLootSent)
-	require.Equal(t, map[string]int64{"awards": saved.ModTime().Unix(), "roster": 0, "bank": 0, "calendar": 0, "raids": 0},
+	require.Equal(t, map[string]int64{"awards": saved.ModTime().Unix(), "roster": 0, "bank": 0, "calendar": 0, "raids": 0, "signups": 0},
 		reopened.Get().CRLootUploaded)
 
 	// Nothing changed: a conditional GET, no upload, the file untouched.

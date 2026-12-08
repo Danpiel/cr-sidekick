@@ -128,10 +128,12 @@ func GuildFromSavedVariables(src []byte) (GuildData, error) {
 type savedData struct {
 	awards    []Award
 	raidEdits []RaidEdit
+	signups   []GameSignup
 	guild     GuildData
 }
 
-// decodeSaved reads the loot awards, the raid edits and the guild data of one file.
+// decodeSaved reads the loot awards, the raid edits, the signups taken in game
+// and the guild data of one file.
 func decodeSaved(src []byte) (savedData, error) {
 	globals, err := DecodeSavedVariables(src)
 	if err != nil {
@@ -141,7 +143,7 @@ func decodeSaved(src []byte) (savedData, error) {
 	if !ok {
 		return savedData{}, errNoDB
 	}
-	return savedData{awards: awardsFromDB(db), raidEdits: raidEditsFromDB(db), guild: guildFromDB(db)}, nil
+	return savedData{awards: awardsFromDB(db), raidEdits: raidEditsFromDB(db), signups: signupsFromDB(db), guild: guildFromDB(db)}, nil
 }
 
 func guildFromDB(db *Table) GuildData {
@@ -240,6 +242,7 @@ type savedScan struct {
 	complete  bool
 	awards    map[string]Award
 	raidEdits map[string]RaidEdit
+	signups   map[string]GameSignup
 	roster    map[string]RosterEvent
 	bankLog   map[string]BankLogEntry
 	banks     map[string]*BankSnapshot     // by guild
@@ -247,12 +250,13 @@ type savedScan struct {
 }
 
 // mergeSaved merges every file's data. Of the same uid the newest version
-// wins (Changed for awards, At otherwise), and of each guild's bank and
-// calendar the most recent look, so a stale copy of an account folder cannot
-// undo a newer change.
+// wins (Changed for awards and signups, At otherwise), and of each guild's
+// bank and calendar the most recent look, so a stale copy of an account folder
+// cannot undo a newer change.
 func mergeSaved(files map[string]*savedFile) savedScan {
 	out := savedScan{
-		awards: mergeAwards(files), raidEdits: mergeRaidEdits(files), roster: map[string]RosterEvent{}, bankLog: map[string]BankLogEntry{},
+		awards: mergeAwards(files), raidEdits: mergeRaidEdits(files), signups: mergeSignups(files),
+		roster: map[string]RosterEvent{}, bankLog: map[string]BankLogEntry{},
 		banks: map[string]*BankSnapshot{}, calendars: map[string]*CalendarSnapshot{},
 	}
 	for _, f := range files {

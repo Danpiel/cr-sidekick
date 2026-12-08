@@ -60,6 +60,9 @@ type Raid struct {
 	Hard     []HardReserve   `json:"hard"`
 	Awards   []SiteAward     `json:"awards"`
 	Signups  []Signup        `json:"signups"`
+	Declined []Declined      `json:"declined"`
+	Locks    int64           `json:"locks"` // when the site closes the soft reserves by itself (Unix seconds), 0 for none
+	Loot     []LootGroup     `json:"loot"`  // the loot list for soft reserves, boss by boss
 	Items    map[string]Item `json:"items"`
 }
 
@@ -74,6 +77,24 @@ type Signup struct {
 	// Group is the raid group an officer put the character in, from 1; 0 for
 	// none.
 	Group int64 `json:"group"`
+	// Spec is the site spec key the character comes as, "" when none was
+	// chosen (or the site is from before specs).
+	Spec string `json:"spec"`
+}
+
+// Declined is a character who said they cannot come: not to invite, but a
+// member's addon shows them their own answer.
+type Declined struct {
+	Name string `json:"name"`
+	Slug string `json:"slug"`
+}
+
+// LootGroup is one group of the raid's loot list: a boss's reservable drops,
+// or the site's own groups for items several bosses drop and items added by
+// hand.
+type LootGroup struct {
+	Boss  string  `json:"boss"`
+	Items []int64 `json:"items"`
 }
 
 // Uploaded tells the addon what is on the site (docs/cr-guild-sync.md): per
@@ -88,13 +109,16 @@ type Uploaded struct {
 	// pass whose sync answer came after the edits were taken, so once it is at
 	// least an edit's Changed, the raids in LootSync.lua show that edit.
 	Raids int64 `json:"raids"`
+	// Signups is the same for the signups taken in game: once it is at least
+	// a signup's Changed, the raids in LootSync.lua show that signup.
+	Signups int64 `json:"signups"`
 }
 
 // written is u as a LootSync.lua with the switches f holds it: a switched-off
 // part is 0.
 func (u Uploaded) written(f Features) Uploaded {
 	if !f.Loot {
-		u.Awards, u.Raids = 0, 0
+		u.Awards, u.Raids, u.Signups = 0, 0, 0
 	}
 	if !f.Roster {
 		u.Roster = 0
@@ -154,6 +178,17 @@ func normalizedRaids(raids []Raid) []Raid {
 		if r.Signups == nil { // a site from before signups
 			r.Signups = []Signup{}
 		}
+		if r.Declined == nil { // a site from before declined, loot and locks
+			r.Declined = []Declined{}
+		}
+		loot := make([]LootGroup, len(r.Loot))
+		for j, g := range r.Loot {
+			if g.Items == nil {
+				g.Items = []int64{}
+			}
+			loot[j] = g
+		}
+		r.Loot = loot // a copy: the answer's own groups stay as they came
 		if r.Items == nil {
 			r.Items = map[string]Item{}
 		}
@@ -231,8 +266,8 @@ func RenderLootSync(server string, sync *SyncResponse, f Features, up Uploaded) 
 	fmt.Fprintf(&b, "\tgenerated = %d,\n", sync.Generated)
 	fmt.Fprintf(&b, "\tfeatures = { loot = %t, roster = %t, bank = %t, calendar = %t, events = %t },\n",
 		f.Loot, f.Roster, f.Bank, f.Calendar, f.Events)
-	fmt.Fprintf(&b, "\tuploaded = { awards = %d, roster = %d, bank = %d, calendar = %d, raids = %d },\n",
-		up.Awards, up.Roster, up.Bank, up.Calendar, up.Raids)
+	fmt.Fprintf(&b, "\tuploaded = { awards = %d, roster = %d, bank = %d, calendar = %d, raids = %d, signups = %d },\n",
+		up.Awards, up.Roster, up.Bank, up.Calendar, up.Raids, up.Signups)
 	if len(raids) == 0 {
 		b.WriteString("\traids = {},\n")
 	} else {
@@ -284,10 +319,27 @@ func writeRaid(b *strings.Builder, r Raid) {
 
 	signups := make([]string, len(r.Signups))
 	for i, x := range r.Signups {
-		signups[i] = fmt.Sprintf("{ name = %s, slug = %s, status = %s, role = %s, group = %d }",
-			luaString(x.Name), luaString(x.Slug), luaString(x.Status), luaString(x.Role), x.Group)
+		signups[i] = fmt.Sprintf("{ name = %s, slug = %s, status = %s, role = %s, group = %d, spec = %s }",
+			luaString(x.Name), luaString(x.Slug), luaString(x.Status), luaString(x.Role), x.Group, luaString(x.Spec))
 	}
 	b.WriteString("\t\t\tsignups = " + luaList(signups) + ",\n")
+
+	declined := make([]string, len(r.Declined))
+	for i, x := range r.Declined {
+		declined[i] = fmt.Sprintf("{ name = %s, slug = %s }", luaString(x.Name), luaString(x.Slug))
+	}
+	b.WriteString("\t\t\tdeclined = " + luaList(declined) + ",\n")
+	fmt.Fprintf(b, "\t\t\tlocks = %d,\n", r.Locks)
+
+	loot := make([]string, len(r.Loot))
+	for i, g := range r.Loot {
+		ids := make([]string, len(g.Items))
+		for j, id := range g.Items {
+			ids[j] = strconv.FormatInt(id, 10)
+		}
+		loot[i] = fmt.Sprintf("{ boss = %s, items = %s }", luaString(g.Boss), luaList(ids))
+	}
+	b.WriteString("\t\t\tloot = " + luaList(loot) + ",\n")
 
 	// Item ids are numeric keys, in ascending order. A key that is not an
 	// integer (the contract has none) stays a string key, after the numbers.

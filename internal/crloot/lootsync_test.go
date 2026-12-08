@@ -54,14 +54,19 @@ func runLua(t *testing.T, script string) bool {
 func TestRenderLootSyncMatchesContract(t *testing.T) {
 	t.Parallel()
 	sync, want := contractSamples(t)
-	require.Equal(t, []Signup{{Name: "Тошка", Slug: "тошка-фамилия", Status: "yes", Role: "healer", Group: 2}}, sync.Raids[0].Signups)
+	require.Equal(t, []Signup{{Name: "Тошка", Slug: "тошка-фамилия", Status: "yes", Role: "healer", Group: 2, Spec: "priest_healer"}},
+		sync.Raids[0].Signups)
+	require.Equal(t, []Declined{{Name: "Вася", Slug: "вася-фамилия"}}, sync.Raids[0].Declined)
+	require.Equal(t, int64(1764866400), sync.Raids[0].Locks)
+	require.Equal(t, []LootGroup{{Boss: "Magmadar", Items: []int64{18203, 17065}}, {Boss: "С нескольких боссов", Items: []int64{18264}}},
+		sync.Raids[0].Loot)
 	up := Uploaded{Awards: 1796413531, Roster: 1796413531, Bank: 1796410020} // the sample of cr-guild-sync.md
 	got, sum := RenderLootSync("https://cr.danpiel.net", sync, AllFeatures(), up)
 	require.Regexp(t, "^[0-9a-f]{64}$", sum)
 	want = strings.Replace(want, "-- sha256:<hex of the canonical raids JSON>", "-- sha256:"+sum, 1)
 	// cr-guild-sync.md adds the switches and the upload times after generated
 	// and the events after the raids.
-	uploadedLine := "\tuploaded = { awards = 1796413531, roster = 1796413531, bank = 1796410020, calendar = 0, raids = 0 },\n"
+	uploadedLine := "\tuploaded = { awards = 1796413531, roster = 1796413531, bank = 1796410020, calendar = 0, raids = 0, signups = 0 },\n"
 	guildDoc, err := os.ReadFile(filepath.Join("..", "..", "docs", "cr-guild-sync.md"))
 	require.NoError(t, err)
 	require.Contains(t, string(guildDoc), uploadedLine, "the uploaded sample of cr-guild-sync.md")
@@ -83,19 +88,27 @@ func TestRenderLootSyncMatchesContract(t *testing.T) {
 	require.Equal(t, "тошка-фамилия", signup.Get("slug"))
 	require.Equal(t, "healer", signup.Get("role"))
 	require.Equal(t, 2.0, signup.Get("group"))
+	require.Equal(t, "priest_healer", signup.Get("spec"))
+	require.Equal(t, "вася-фамилия", raid.Get("declined").(*Table).Get(1).(*Table).Get("slug"))
+	require.Equal(t, 1764866400.0, raid.Get("locks"))
+	loot := raid.Get("loot").(*Table)
+	require.Equal(t, 2, loot.Len())
+	require.Equal(t, "Magmadar", loot.Get(1).(*Table).Get("boss"))
+	require.Equal(t, []any{18203.0, 17065.0}, loot.Get(1).(*Table).Get("items").(*Table).Values())
 	require.Equal(t, 1796410020.0, root.Get("uploaded").(*Table).Get("bank"))
 	require.Equal(t, 0.0, root.Get("uploaded").(*Table).Get("calendar"))
+	require.Equal(t, 0.0, root.Get("uploaded").(*Table).Get("signups"))
 }
 
 func TestRenderLootSyncEventsAndFeatures(t *testing.T) {
 	t.Parallel()
 	sync, _ := contractSamples(t)
 	sync.Events = guildEvents()
-	up := Uploaded{Awards: 10, Roster: 20, Bank: 30, Calendar: 40, Raids: 50}
+	up := Uploaded{Awards: 10, Roster: 20, Bank: 30, Calendar: 40, Raids: 50, Signups: 60}
 	got, sum := RenderLootSync("https://cr.danpiel.net", sync, AllFeatures(), up)
 	text := string(got)
 	require.Contains(t, text, "\tfeatures = { loot = true, roster = true, bank = true, calendar = true, events = true },\n"+
-		"\tuploaded = { awards = 10, roster = 20, bank = 30, calendar = 40, raids = 50 },\n\traids = {\n")
+		"\tuploaded = { awards = 10, roster = 20, bank = 30, calendar = 40, raids = 50, signups = 60 },\n\traids = {\n")
 	require.True(t, strings.HasSuffix(text, "\t},\n"+
 		"\tevents = {\n"+
 		"\t\t{ id = \"raid-12\", title = \"Огненные Недра\", starts = 1796420700, kind = \"raid\", zoneName = \"Огненные Недра\",\n"+
@@ -120,9 +133,14 @@ assert(s.version == 1 and s.guild == "Chain Reaction")
 assert(s.features.loot == true and s.features.roster == true and s.features.bank == true)
 assert(s.features.calendar == true and s.features.events == true)
 assert(s.uploaded.awards == 10 and s.uploaded.roster == 20 and s.uploaded.bank == 30 and s.uploaded.calendar == 40)
+assert(s.uploaded.raids == 50 and s.uploaded.signups == 60)
 assert(#s.raids == 1 and s.raids[1].items[18814].name == "Choker of the Fire Lord")
 assert(s.raids[1].reserves[1].name == "Тошка" and s.raids[1].awards[1].uid == "site-17")
 assert(#s.raids[1].signups == 1 and s.raids[1].signups[1].status == "yes" and s.raids[1].signups[1].group == 2)
+assert(s.raids[1].signups[1].spec == "priest_healer")
+assert(#s.raids[1].declined == 1 and s.raids[1].declined[1].name == "Вася" and s.raids[1].locks == 1764866400)
+assert(#s.raids[1].loot == 2 and s.raids[1].loot[1].boss == "Magmadar" and s.raids[1].loot[1].items[2] == 17065)
+assert(s.raids[1].loot[2].boss == "С нескольких боссов" and #s.raids[1].loot[2].items == 1)
 assert(#s.events == 1 and s.events[1].id == "raid-12" and s.events[1].title == "Огненные Недра")
 assert(s.events[1].starts == 1796420700 and s.events[1].signups == 18 and s.events[1].calendar == false)
 print("ok")
@@ -135,12 +153,12 @@ print("ok")
 	require.NotEqual(t, sum, offSum)
 	require.Contains(t, string(got),
 		"\tfeatures = { loot = false, roster = true, bank = false, calendar = false, events = false },\n"+
-			"\tuploaded = { awards = 0, roster = 20, bank = 0, calendar = 0, raids = 0 },\n\traids = {},\n\tevents = {},\n}\n")
+			"\tuploaded = { awards = 0, roster = 20, bank = 0, calendar = 0, raids = 0, signups = 0 },\n\traids = {},\n\tevents = {},\n}\n")
 	require.Equal(t, offSum, LootSyncSHA256(nil, nil, off, Uploaded{Roster: 20}))
 	require.NoError(t, os.WriteFile(path, got, 0o644))
 	runLua(t, "dofile("+luaString(path)+")\n"+`local s = ChronicleLootSync
 assert(s.features.loot == false and s.features.roster == true and s.features.events == false)
-assert(s.uploaded.awards == 0 and s.uploaded.roster == 20)
+assert(s.uploaded.awards == 0 and s.uploaded.roster == 20 and s.uploaded.raids == 0 and s.uploaded.signups == 0)
 assert(next(s.raids) == nil and next(s.events) == nil)
 print("ok")
 `)
@@ -149,7 +167,7 @@ print("ok")
 func TestRenderLootSyncEmptyAndEscaped(t *testing.T) {
 	t.Parallel()
 	got, sum := RenderLootSync("https://cr.danpiel.net", &SyncResponse{Version: 1, Site: "https://cr.danpiel.net", Guild: "Chain Reaction", Generated: 5}, AllFeatures(), Uploaded{})
-	require.Contains(t, string(got), "\tuploaded = { awards = 0, roster = 0, bank = 0, calendar = 0, raids = 0 },\n\traids = {},\n\tevents = {},\n")
+	require.Contains(t, string(got), "\tuploaded = { awards = 0, roster = 0, bank = 0, calendar = 0, raids = 0, signups = 0 },\n\traids = {},\n\tevents = {},\n")
 	require.Equal(t, sum, LootSyncSHA256([]Raid{}, []Event{}, AllFeatures(), Uploaded{}), "absent and empty lists are the same answer")
 
 	raid := Raid{
@@ -157,19 +175,27 @@ func TestRenderLootSyncEmptyAndEscaped(t *testing.T) {
 		Reserves: []Reserve{{Item: 1, Name: "А"}, {Item: 2, Name: "Б", Slug: "б"}},
 		Items:    map[string]Item{"20": {Name: "b"}, "3": {Name: "a"}, "x]": {Name: "odd"}},
 	}
-	noSignups := Raid{ID: 2, Signups: []Signup{}}
-	withSignups := Raid{ID: 3, Signups: []Signup{{Name: "А\"", Slug: "а", Status: "maybe", Role: "tank"}, {Name: "Б", Status: "yes", Role: "dps", Group: 8}}}
+	noSignups := Raid{ID: 2, Signups: []Signup{}, Declined: []Declined{}, Loot: []LootGroup{}}
+	withSignups := Raid{ID: 3, Signups: []Signup{{Name: "А\"", Slug: "а", Status: "maybe", Role: "tank", Spec: "warrior_protection"},
+		{Name: "Б", Status: "yes", Role: "dps", Group: 8}},
+		Declined: []Declined{{Name: "В\"", Slug: "в"}, {Name: "Г"}}, Locks: 1764866400,
+		Loot: []LootGroup{{Boss: "Ragnaros \"Огненный\"", Items: []int64{17076, 19017}}, {Boss: "Пусто"}}}
 	event := Event{ID: "raid-1", Title: "a\"b\n", URL: "https://x/\\"}
 	got, _ = RenderLootSync("https://cr.danpiel.net\n",
 		&SyncResponse{Version: 1, Raids: []Raid{raid, noSignups, withSignups}, Events: []Event{event}}, AllFeatures(), Uploaded{})
 	text := string(got)
 	require.Contains(t, text, `title = "q\"b\\s\nr\r\009z\127"`)
 	require.Contains(t, text, `reserves = { { item = 1, name = "А", slug = "" }, { item = 2, name = "Б", slug = "б" } },`)
-	require.Contains(t, text, "\t\t\thard = {},\n\t\t\tawards = {},\n\t\t\tsignups = {},\n\t\t\titems = { [3]",
-		"absent signups (a site from before them) are an empty list")
-	require.Contains(t, text, "\t\t\tawards = {},\n\t\t\tsignups = {},\n\t\t\titems = {},\n")
-	require.Contains(t, text, "\t\t\tsignups = { { name = \"А\\\"\", slug = \"а\", status = \"maybe\", role = \"tank\", group = 0 },"+
-		" { name = \"Б\", slug = \"\", status = \"yes\", role = \"dps\", group = 8 } },\n")
+	require.Contains(t, text, "\t\t\thard = {},\n\t\t\tawards = {},\n\t\t\tsignups = {},\n\t\t\tdeclined = {},\n\t\t\tlocks = 0,\n"+
+		"\t\t\tloot = {},\n\t\t\titems = { [3]",
+		"absent signups, declined, locks and loot (a site from before them) are empty lists and 0")
+	require.Contains(t, text, "\t\t\tawards = {},\n\t\t\tsignups = {},\n\t\t\tdeclined = {},\n\t\t\tlocks = 0,\n\t\t\tloot = {},\n\t\t\titems = {},\n")
+	require.Contains(t, text, "\t\t\tsignups = { { name = \"А\\\"\", slug = \"а\", status = \"maybe\", role = \"tank\", group = 0, spec = \"warrior_protection\" },"+
+		" { name = \"Б\", slug = \"\", status = \"yes\", role = \"dps\", group = 8, spec = \"\" } },\n"+
+		"\t\t\tdeclined = { { name = \"В\\\"\", slug = \"в\" }, { name = \"Г\", slug = \"\" } },\n"+
+		"\t\t\tlocks = 1764866400,\n"+
+		"\t\t\tloot = { { boss = \"Ragnaros \\\"Огненный\\\"\", items = { 17076, 19017 } }, { boss = \"Пусто\", items = {} } },\n",
+		"a signup without a spec has spec = \"\", a group without items items = {}")
 	require.Contains(t, text, `items = { [3] = { name = "a", quality = 0 }, [20] = { name = "b", quality = 0 }, ["x]"] = { name = "odd", quality = 0 } },`)
 	require.True(t, strings.HasPrefix(text, "-- CR Sidekick: Chain Reaction loot from https://cr.danpiel.net. Do not edit"))
 
@@ -178,6 +204,10 @@ func TestRenderLootSyncEmptyAndEscaped(t *testing.T) {
 	root := globals["ChronicleLootSync"].(*Table)
 	decoded := root.Get("raids").(*Table).Get(1).(*Table)
 	require.Equal(t, raid.Title, decoded.Get("title"), "escapes round-trip")
+	third := root.Get("raids").(*Table).Get(3).(*Table)
+	require.Equal(t, "В\"", third.Get("declined").(*Table).Get(1).(*Table).Get("name"))
+	require.Equal(t, "Ragnaros \"Огненный\"", third.Get("loot").(*Table).Get(1).(*Table).Get("boss"))
+	require.Equal(t, 0, third.Get("loot").(*Table).Get(2).(*Table).Get("items").(*Table).Len())
 	decodedEvent := root.Get("events").(*Table).Get(1).(*Table)
 	require.Equal(t, event.Title, decodedEvent.Get("title"))
 	require.Equal(t, event.URL, decodedEvent.Get("url"))
@@ -188,17 +218,32 @@ func TestLootSyncSHA256(t *testing.T) {
 	all := AllFeatures()
 	none := Uploaded{}
 	a := []Raid{{ID: 1, Items: map[string]Item{"1": {Name: "x"}, "2": {Name: "y"}}}}
-	b := []Raid{{ID: 1, Items: map[string]Item{"2": {Name: "y"}, "1": {Name: "x"}}, Reserves: []Reserve{}, Signups: []Signup{}}}
+	b := []Raid{{ID: 1, Items: map[string]Item{"2": {Name: "y"}, "1": {Name: "x"}}, Reserves: []Reserve{}, Signups: []Signup{},
+		Declined: []Declined{}, Loot: []LootGroup{}}}
 	require.Equal(t, LootSyncSHA256(a, nil, all, none), LootSyncSHA256(b, []Event{}, all, none), "map order and nil lists do not matter")
 	c := []Raid{{ID: 1, Items: map[string]Item{"1": {Name: "x"}, "2": {Name: "z"}}}}
 	require.NotEqual(t, LootSyncSHA256(a, nil, all, none), LootSyncSHA256(c, nil, all, none))
 	d := []Raid{{ID: 1, Items: a[0].Items, Signups: []Signup{{Name: "Тошка", Status: "yes", Role: "healer"}}}}
 	require.NotEqual(t, LootSyncSHA256(a, nil, all, none), LootSyncSHA256(d, nil, all, none), "signups are covered")
+	withSpec := []Raid{{ID: 1, Items: a[0].Items, Signups: []Signup{{Name: "Тошка", Status: "yes", Role: "healer", Spec: "priest_healer"}}}}
+	require.NotEqual(t, LootSyncSHA256(d, nil, all, none), LootSyncSHA256(withSpec, nil, all, none), "the signups' specs are covered")
+	for name, changed := range map[string]Raid{
+		"declined": {ID: 1, Items: a[0].Items, Declined: []Declined{{Name: "Вася"}}},
+		"locks":    {ID: 1, Items: a[0].Items, Locks: 1764866400},
+		"loot":     {ID: 1, Items: a[0].Items, Loot: []LootGroup{{Boss: "Magmadar", Items: []int64{18203}}}},
+	} {
+		require.NotEqual(t, LootSyncSHA256(a, nil, all, none), LootSyncSHA256([]Raid{changed}, nil, all, none), name+" is covered")
+	}
+	nilGroup := []Raid{{ID: 1, Items: a[0].Items, Loot: []LootGroup{{Boss: "Пусто"}}}}
+	emptyGroup := []Raid{{ID: 1, Items: a[0].Items, Loot: []LootGroup{{Boss: "Пусто", Items: []int64{}}}}}
+	require.Equal(t, LootSyncSHA256(nilGroup, nil, all, none), LootSyncSHA256(emptyGroup, nil, all, none), "a group's absent items are empty")
+	require.Nil(t, nilGroup[0].Loot[0].Items, "hashing leaves the answer as it came")
 	require.NotEqual(t, LootSyncSHA256(a, nil, all, none), LootSyncSHA256(a, guildEvents(), all, none), "events are covered")
 	noBank := all
 	noBank.Bank = false
 	require.NotEqual(t, LootSyncSHA256(a, nil, all, none), LootSyncSHA256(a, nil, noBank, none), "the switches are covered")
 	require.NotEqual(t, LootSyncSHA256(a, nil, all, none), LootSyncSHA256(a, nil, all, Uploaded{Calendar: 1}), "the upload times are covered")
+	require.NotEqual(t, LootSyncSHA256(a, nil, all, none), LootSyncSHA256(a, nil, all, Uploaded{Signups: 1}), "uploaded.signups is covered")
 
 	// The header is not part of the hash: a new "generated" alone does not rewrite the file.
 	_, s1 := RenderLootSync("https://cr.danpiel.net", &SyncResponse{Version: 1, Generated: 1, Raids: a}, all, none)

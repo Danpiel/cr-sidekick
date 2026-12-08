@@ -115,6 +115,7 @@ type savedFile struct {
 	modTime   time.Time
 	awards    []Award
 	raidEdits []RaidEdit
+	signups   []GameSignup
 	guild     GuildData
 	ok        bool   // the cached data is from the current size and time
 	failed    string // the size/time whose read failure was logged

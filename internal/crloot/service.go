@@ -67,10 +67,11 @@ type Keychain struct {
 }
 
 // Ledger persists what the site last answered for, so restarts do not resend:
-// per loot award uid the award's fingerprint, and, under keys starting with
-// "guild:", the guild data (roster and bank log fingerprints, the At of the
-// last bank and calendar per guild). Next to it, the upload times LootSync.lua
-// reports (Uploaded).
+// per loot award uid the award's fingerprint, under keys starting with
+// "raidedit:" and "signup:" those of the raid edits and the signups taken in
+// game, and, under keys starting with "guild:", the guild data (roster and
+// bank log fingerprints, the At of the last bank and calendar per guild). Next
+// to it, the upload times LootSync.lua reports (Uploaded).
 type Ledger interface {
 	Load(server string) map[string]string
 	Save(server string, sent map[string]string) error
@@ -149,8 +150,8 @@ type Service struct {
 	uploaded       *Uploaded       // loaded from the Ledger on first use
 	wrongGuild     map[string]bool // guilds the site refused, for this sign-in
 	notifiedUpload bool
-	// raidsStale: the site took a raid edit after the last sync answer, which
-	// so does not show it yet.
+	// raidsStale: the site took a raid edit or a signup after the last sync
+	// answer, which so does not show it yet.
 	raidsStale bool
 }
 
@@ -387,16 +388,24 @@ func (s *Service) pass(ctx context.Context, c *api, f Features, pr *passResult) 
 		if authError(first) {
 			return first
 		}
-		if changed {
-			// The site took raids changed in game: its answer of this pass is
-			// out of date. Ask again, so LootSync.lua shows the change before
-			// uploaded.raids tells the addon the site has it.
+		signedUp, err := s.syncSignups(ctx, c, scan, pr)
+		if err != nil && (first == nil || authError(err)) {
+			first = err
+		}
+		if authError(first) {
+			return first
+		}
+		if changed || signedUp {
+			// The site took raids changed or signups taken in game: its answer
+			// of this pass is out of date. Ask again, so LootSync.lua shows them
+			// before uploaded.raids and uploaded.signups tell the addon the site
+			// has them.
 			s.raidsStale = true
 			edited := pr.moves[FeatureLoot]
 			if err := s.syncReserves(ctx, c, f, pr); err != nil && (first == nil || authError(err)) {
 				first = err
 			}
-			pr.moves[FeatureLoot] = edited // the status tells of the edits, not of the raids they changed
+			pr.moves[FeatureLoot] = edited // the status tells of the uploads, not of the raids they changed
 			if authError(first) {
 				return first
 			}
@@ -660,9 +669,11 @@ func (s *Service) readSaved(path string) bool {
 		}
 		return false
 	}
-	*f = savedFile{size: info.Size(), modTime: info.ModTime(), awards: d.awards, raidEdits: d.raidEdits, guild: d.guild, ok: true}
+	*f = savedFile{size: info.Size(), modTime: info.ModTime(), awards: d.awards, raidEdits: d.raidEdits, signups: d.signups,
+		guild: d.guild, ok: true}
 	s.cfg.Logger.Info("read addon SavedVariables", "path", path, "awards", len(d.awards), "raid_edits", len(d.raidEdits),
-		"roster", len(d.guild.Roster), "bank_log", len(d.guild.BankLog), "bank", d.guild.Bank != nil, "calendar", d.guild.Calendar != nil)
+		"signups", len(d.signups), "roster", len(d.guild.Roster), "bank_log", len(d.guild.BankLog), "bank", d.guild.Bank != nil,
+		"calendar", d.guild.Calendar != nil)
 	return true
 }
 
@@ -733,13 +744,19 @@ func (s *Service) noteUploaded(f Features, scan savedScan) bool {
 		if f.Loot && !s.raidsStale && at > up.Raids && raidEditsAnswered(file.raidEdits, scan, sent) {
 			up.Raids = at
 		}
+		// Signups likewise: the addon drops a signup it keeps when
+		// uploaded.signups reaches its Changed, and then shows the raid's
+		// signups and reserves from the file alone.
+		if f.Loot && !s.raidsStale && at > up.Signups && signupsAnswered(file.signups, scan, sent) {
+			up.Signups = at
+		}
 	}
 	if up == old {
 		return false
 	}
 	s.uploaded = &up
 	s.cfg.Logger.Info("guild sync upload times", "awards", up.Awards, "roster", up.Roster, "bank", up.Bank, "calendar", up.Calendar,
-		"raids", up.Raids)
+		"raids", up.Raids, "signups", up.Signups)
 	if s.cfg.Ledger != nil {
 		if err := s.cfg.Ledger.SaveUploaded(s.cfg.Server, up); err != nil {
 			s.cfg.Logger.Error("save the guild sync upload times", "err", err)
@@ -805,8 +822,9 @@ func (s *Service) syncAwards(ctx context.Context, c *api, scan savedScan, pr *pa
 	dirty := false
 	if scan.complete { // forget uids no file has any more
 		for uid := range sent {
-			if strings.HasPrefix(uid, guildKeyPrefix) || strings.HasPrefix(uid, raidEditKeyPrefix) {
-				continue
+			if strings.HasPrefix(uid, guildKeyPrefix) || strings.HasPrefix(uid, raidEditKeyPrefix) ||
+				strings.HasPrefix(uid, signupKeyPrefix) {
+				continue // not an award's: the other parts forget their own
 			}
 			if _, ok := awards[uid]; !ok {
 				delete(sent, uid)

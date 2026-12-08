@@ -74,6 +74,7 @@ const (
 	NoteRaidsWritten      = "raids_written"       // loot: Count raids written to LootSync.lua
 	NoteAwardsUploaded    = "awards_uploaded"     // loot: Count awards the site took
 	NoteRaidEditsUploaded = "raid_edits_uploaded" // loot: Count raids changed in game that the site took
+	NoteSignupsUploaded   = "signups_uploaded"    // loot: Count signups taken in game that changed a raid on the site
 	NoteEventsWritten     = "events_written"      // events: Count events written to LootSync.lua
 	NoteRosterUploaded    = "roster_uploaded"     // roster: Count roster changes the site took
 	NoteBankUploaded      = "bank_uploaded"       // bank: Count tabs plus log entries the site took
@@ -153,6 +154,9 @@ const (
 	// NoticeRaidEditsRejected: the site rejected Count raid edits from the game
 	// for good. Detail: the first reason.
 	NoticeRaidEditsRejected = "raid_edits_rejected"
+	// NoticeSignupsRejected: the site rejected Count raid signups taken in
+	// game for good. Detail: the first reason.
+	NoticeSignupsRejected = "signups_rejected"
 	// NoticeWrongGuild: the site refused data of another guild. Detail: the
 	// guild as the game shows it. Once per guild per sign-in.
 	NoticeWrongGuild = "wrong_guild"

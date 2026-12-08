@@ -130,7 +130,7 @@ var en = map[string]string{
 	"unit.events.many":      "events",
 
 	"addon.title":       "Guild addon in game",
-	"addon.text":        "Chain Reaction Companion carries soft reserves into the game and records loot, raid changes, roster, bank and calendar for the site.",
+	"addon.text":        "Chain Reaction Companion carries soft reserves into the game and records loot, raid changes, raid signups, roster, bank and calendar for the site.",
 	"addon.checking":    "Checking for updates…",
 	"addon.latest":      "Latest release %s",
 	"addon.noForever":   "No WoW Forever folder found. Add it on the Game & app page.",
@@ -229,6 +229,8 @@ var en = map[string]string{
 	"note.awards_uploaded.many":     "awards sent to the site",
 	"note.raid_edits_uploaded.one":  "raid change sent to the site",
 	"note.raid_edits_uploaded.many": "raid changes sent to the site",
+	"note.signups_uploaded.one":     "raid signup sent to the site",
+	"note.signups_uploaded.many":    "raid signups sent to the site",
 	"note.events_written.one":       "event sent to the game",
 	"note.events_written.many":      "events sent to the game",
 	"note.roster_uploaded.one":      "roster change sent",
@@ -251,6 +253,7 @@ var en = map[string]string{
 	"notice.signin_revoked":      "%s revoked the sign-in. Connect again in Sidekick.",
 	"notice.awards_rejected":     "The site rejected %d awards.",
 	"notice.raid_edits_rejected": "The site rejected %d raid changes from the game.",
+	"notice.signups_rejected":    "The site rejected %d raid signups from the game.",
 	"notice.wrong_guild":         "The site refuses data of the guild %s. Is this the right character?",
 }
 
@@ -376,7 +379,7 @@ var ru = map[string]string{
 	"unit.events.many":      "событий",
 
 	"addon.title":       "Аддон гильдии в игре",
-	"addon.text":        "Chain Reaction Companion переносит софт-резервы в игру и записывает лут, изменения рейдов, состав, банк и календарь для сайта.",
+	"addon.text":        "Chain Reaction Companion переносит софт-резервы в игру и записывает лут, изменения рейдов, записи на рейды, состав, банк и календарь для сайта.",
 	"addon.checking":    "Проверяем обновления…",
 	"addon.latest":      "Последний релиз %s",
 	"addon.noForever":   "Папка WoW Forever не найдена. Добавьте её на странице «Игра и программа».",
@@ -478,6 +481,9 @@ var ru = map[string]string{
 	"note.raid_edits_uploaded.one":  "изменение рейда отправлено на сайт",
 	"note.raid_edits_uploaded.few":  "изменения рейдов отправлены на сайт",
 	"note.raid_edits_uploaded.many": "изменений рейдов отправлено на сайт",
+	"note.signups_uploaded.one":     "запись на рейд отправлена на сайт",
+	"note.signups_uploaded.few":     "записи на рейды отправлены на сайт",
+	"note.signups_uploaded.many":    "записей на рейды отправлено на сайт",
 	"note.events_written.one":       "событие передано в игру",
 	"note.events_written.few":       "события переданы в игру",
 	"note.events_written.many":      "событий передано в игру",
@@ -504,6 +510,7 @@ var ru = map[string]string{
 	"notice.signin_revoked":      "%s отозвал вход. Подключитесь заново в Sidekick.",
 	"notice.awards_rejected":     "Сайт отклонил выдач: %d.",
 	"notice.raid_edits_rejected": "Сайт отклонил изменений рейдов из игры: %d.",
+	"notice.signups_rejected":    "Сайт отклонил записей на рейды из игры: %d.",
 	"notice.wrong_guild":         "Сайт не принимает данные гильдии %s. Тот ли это персонаж?",
 
 	// The uploader's own sentences (Sentence)

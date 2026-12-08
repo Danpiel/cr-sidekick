@@ -118,7 +118,7 @@ Answer: `{"status": "updated|stale", "events": 3}`.
 ChronicleLootSync = {
 	version = 1, site = "…", guild = "…", generated = 1796413531,
 	features = { loot = true, roster = true, bank = true, calendar = true, events = true },
-	uploaded = { awards = 1796413531, roster = 1796413531, bank = 1796410020, calendar = 0, raids = 0 },
+	uploaded = { awards = 1796413531, roster = 1796413531, bank = 1796410020, calendar = 0, raids = 0, signups = 0 },
 	raids = { … },
 	events = {
 		{ id = "raid-12", title = "Огненные Недра", starts = 1796420700, kind = "raid", zoneName = "Огненные Недра",
@@ -142,6 +142,11 @@ all. After an upload Sidekick rewrites `LootSync.lua` with the new times and its
 `raids` is the same for the raid edits (`loot.RaidEdits`, docs/cr-loot-sync.md), with one more condition: it
 moves only in a pass whose sync answer came after the site took the edits, so the `raids` of the same file
 already show them. The addon drops an edit it keeps as pending once `uploaded.raids` is at least the edit's
+`Changed`. It is 0 while loot is switched off.
+
+`signups` is the same for the signups taken in game (`loot.Signups`, docs/cr-loot-sync.md): it moves only in a
+pass whose sync answer came after the site took them, so the raids' `signups`, `declined` and `reserves` of the
+same file already show them. The addon drops a signup it keeps once `uploaded.signups` is at least its
 `Changed`. It is 0 while loot is switched off.
 
 ## SavedVariables additions
