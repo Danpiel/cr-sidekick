@@ -118,7 +118,7 @@ Answer: `{"status": "updated|stale", "events": 3}`.
 ChronicleLootSync = {
 	version = 1, site = "…", guild = "…", generated = 1796413531,
 	features = { loot = true, roster = true, bank = true, calendar = true, events = true },
-	uploaded = { awards = 1796413531, roster = 1796413531, bank = 1796410020, calendar = 0, raids = 0, signups = 0 },
+	uploaded = { awards = 1796413531, roster = 1796413531, bank = 1796410020, calendar = 0, raids = 0, signups = 0, orders = 0 },
 	raids = { … },
 	events = {
 		{ id = "raid-12", title = "Огненные Недра", starts = 1796420700, kind = "raid", zoneName = "Огненные Недра",
@@ -127,7 +127,7 @@ ChronicleLootSync = {
 }
 ```
 
-With `events` switched off, `events = {}`. The `-- sha256:` line covers raids, events, features and uploaded, so a
+With `events` switched off, `events = {}`. The `-- sha256:` line covers raids, events, features and uploaded (and the craft orders' crafts and orders, docs/cr-loot-sync.md), so a
 change of any of them rewrites the file.
 
 `uploaded` tells the addon what is on the site, for its sync status. For each part (`awards`, `roster`, `bank`,

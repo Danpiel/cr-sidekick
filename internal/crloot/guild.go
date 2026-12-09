@@ -129,6 +129,7 @@ type savedData struct {
 	awards    []Award
 	raidEdits []RaidEdit
 	signups   []GameSignup
+	orders    []GameOrder
 	guild     GuildData
 }
 
@@ -143,7 +144,8 @@ func decodeSaved(src []byte) (savedData, error) {
 	if !ok {
 		return savedData{}, errNoDB
 	}
-	return savedData{awards: awardsFromDB(db), raidEdits: raidEditsFromDB(db), signups: signupsFromDB(db), guild: guildFromDB(db)}, nil
+	return savedData{awards: awardsFromDB(db), raidEdits: raidEditsFromDB(db), signups: signupsFromDB(db), orders: ordersFromDB(db),
+		guild: guildFromDB(db)}, nil
 }
 
 func guildFromDB(db *Table) GuildData {
@@ -243,6 +245,7 @@ type savedScan struct {
 	awards    map[string]Award
 	raidEdits map[string]RaidEdit
 	signups   map[string]GameSignup
+	orders    map[string]GameOrder
 	roster    map[string]RosterEvent
 	bankLog   map[string]BankLogEntry
 	banks     map[string]*BankSnapshot     // by guild
@@ -255,7 +258,7 @@ type savedScan struct {
 // cannot undo a newer change.
 func mergeSaved(files map[string]*savedFile) savedScan {
 	out := savedScan{
-		awards: mergeAwards(files), raidEdits: mergeRaidEdits(files), signups: mergeSignups(files),
+		awards: mergeAwards(files), raidEdits: mergeRaidEdits(files), signups: mergeSignups(files), orders: mergeOrders(files),
 		roster: map[string]RosterEvent{}, bankLog: map[string]BankLogEntry{},
 		banks: map[string]*BankSnapshot{}, calendars: map[string]*CalendarSnapshot{},
 	}

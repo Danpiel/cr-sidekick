@@ -75,6 +75,7 @@ const (
 	NoteAwardsUploaded    = "awards_uploaded"     // loot: Count awards the site took
 	NoteRaidEditsUploaded = "raid_edits_uploaded" // loot: Count raids changed in game that the site took
 	NoteSignupsUploaded   = "signups_uploaded"    // loot: Count signups taken in game that changed a raid on the site
+	NoteOrdersUploaded    = "orders_uploaded"     // loot: Count craft order records taken in game that the site took
 	NoteEventsWritten     = "events_written"      // events: Count events written to LootSync.lua
 	NoteRosterUploaded    = "roster_uploaded"     // roster: Count roster changes the site took
 	NoteBankUploaded      = "bank_uploaded"       // bank: Count tabs plus log entries the site took

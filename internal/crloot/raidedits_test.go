@@ -87,7 +87,7 @@ func TestRaidEdits(t *testing.T) {
 	require.Equal(t, 2, h.site.count(func(f *fakeSite) int { return f.syncCalls }), "the answer is asked again after the change")
 	text := readSync()
 	require.Contains(t, text, "starts = 1764870000, status = \"open\", sr = 3,")
-	require.Contains(t, text, fmt.Sprintf("calendar = 0, raids = %d, signups = 0 },", modTime()))
+	require.Contains(t, text, fmt.Sprintf("calendar = 0, raids = %d, signups = 0, orders = 0 },", modTime()))
 	require.Equal(t, FeatureStatus{At: testNow, Count: 1, Note: NoteRaidEditsUploaded}, h.svc.Status().Feature[FeatureLoot])
 	require.Equal(t, open.Fingerprint(), h.st.Get().CRLootSent[raidEditKeyPrefix+"P-1-4"])
 
@@ -111,7 +111,7 @@ func TestRaidEdits(t *testing.T) {
 	})
 	h.svc.Sync(ctx)
 	require.Len(t, h.site.raidPosts, 2)
-	require.Contains(t, readSync(), fmt.Sprintf("raids = %d, signups = 0 },", before), "not yet: the file shows the raid as it was")
+	require.Contains(t, readSync(), fmt.Sprintf("raids = %d, signups = 0, orders = 0 },", before), "not yet: the file shows the raid as it was")
 	require.Contains(t, readSync(), "status = \"open\"")
 	require.Equal(t, before, h.st.Get().CRLootUploaded["raids"])
 
@@ -120,7 +120,7 @@ func TestRaidEdits(t *testing.T) {
 	require.Len(t, h.site.raidPosts, 2, "answered: not sent again")
 	text = readSync()
 	require.Contains(t, text, "status = \"locked\"")
-	require.Contains(t, text, fmt.Sprintf("raids = %d, signups = 0 },", modTime()))
+	require.Contains(t, text, fmt.Sprintf("raids = %d, signups = 0, orders = 0 },", modTime()))
 	require.Greater(t, modTime(), before)
 
 	// A rejected edit is final for its version and notified; it counts as
@@ -130,7 +130,7 @@ func TestRaidEdits(t *testing.T) {
 	h.svc.Sync(ctx)
 	require.Equal(t, []RaidEdit{gone}, h.site.raidPosts[2])
 	require.Contains(t, h.notes.all(), Notice{Kind: NoticeRaidEditsRejected, Count: 1, Detail: "на сайте нет рейда"})
-	require.Contains(t, readSync(), fmt.Sprintf("raids = %d, signups = 0 },", modTime()))
+	require.Contains(t, readSync(), fmt.Sprintf("raids = %d, signups = 0, orders = 0 },", modTime()))
 	h.svc.Sync(ctx)
 	require.Len(t, h.site.raidPosts, 3)
 
@@ -146,5 +146,5 @@ func TestRaidEdits(t *testing.T) {
 	writeSavedRaidEdits(t, path, RaidEdit{UID: "P-1-6", Raid: 42, Status: "done", At: gone.At + 60})
 	h.svc.Sync(ctx)
 	require.Len(t, h.site.raidPosts, 3)
-	require.Contains(t, readSync(), "calendar = 0, raids = 0, signups = 0 },")
+	require.Contains(t, readSync(), "calendar = 0, raids = 0, signups = 0, orders = 0 },")
 }

@@ -33,6 +33,10 @@ type SyncResponse struct {
 	Generated int64   `json:"generated"`
 	Raids     []Raid  `json:"raids"`
 	Events    []Event `json:"events"`
+	// Crafts and Orders come from a site that has craft orders; an older one sends
+	// neither, which is the same as none.
+	Crafts Crafts       `json:"crafts"`
+	Orders []CraftOrder `json:"orders"`
 }
 
 // Event is one of the guild's upcoming site events (docs/cr-guild-sync.md).
@@ -115,13 +119,16 @@ type Uploaded struct {
 	// Signups is the same for the signups taken in game: once it is at least
 	// a signup's Changed, the raids in LootSync.lua show that signup.
 	Signups int64 `json:"signups"`
+	// Orders is the same for the craft orders taken in game: once it is at
+	// least an order record's Changed, the orders in LootSync.lua show it.
+	Orders int64 `json:"orders"`
 }
 
 // written is u as a LootSync.lua with the switches f holds it: a switched-off
 // part is 0.
 func (u Uploaded) written(f Features) Uploaded {
 	if !f.Loot {
-		u.Awards, u.Raids, u.Signups = 0, 0, 0
+		u.Awards, u.Raids, u.Signups, u.Orders = 0, 0, 0, 0
 	}
 	if !f.Roster {
 		u.Roster = 0
@@ -223,17 +230,19 @@ func sha256Hex(b []byte) string {
 
 // LootSyncSHA256 is the hex SHA-256 of the canonical JSON of what a
 // LootSync.lua holds:
-// {"raids":[…],"events":[…],"features":{…},"uploaded":{…}} compact, in the
-// contracts' field order, object keys of items sorted, absent lists as [] and
-// {}, and no HTML escaping. raids, events and up are those written, so empty
-// or 0 for a switched-off feature.
-func LootSyncSHA256(raids []Raid, events []Event, f Features, up Uploaded) string {
+// {"raids":[…],"events":[…],"features":{…},"uploaded":{…},"crafts":{…},"orders":[…]}
+// compact, in the contracts' field order, object keys of items sorted, absent
+// lists as [] and {}, and no HTML escaping. raids, events and up are those
+// written, so empty or 0 for a switched-off feature.
+func LootSyncSHA256(raids []Raid, events []Event, f Features, up Uploaded, crafts Crafts, orders []CraftOrder) string {
 	return sha256Hex(canonicalJSON(struct {
-		Raids    []Raid   `json:"raids"`
-		Events   []Event  `json:"events"`
-		Features Features `json:"features"`
-		Uploaded Uploaded `json:"uploaded"`
-	}{normalizedRaids(raids), normalizedEvents(events), f, up}))
+		Raids    []Raid       `json:"raids"`
+		Events   []Event      `json:"events"`
+		Features Features     `json:"features"`
+		Uploaded Uploaded     `json:"uploaded"`
+		Crafts   Crafts       `json:"crafts"`
+		Orders   []CraftOrder `json:"orders"`
+	}{normalizedRaids(raids), normalizedEvents(events), f, up, normalizedCrafts(crafts), normalizedOrders(orders)}))
 }
 
 // partSHA256 hashes one list of the file, to tell which part changed.
@@ -258,7 +267,8 @@ func lootSyncParts(sync *SyncResponse, f Features) ([]Raid, []Event) {
 func RenderLootSync(server string, sync *SyncResponse, f Features, up Uploaded) ([]byte, string) {
 	raids, events := lootSyncParts(sync, f)
 	up = up.written(f)
-	sum := LootSyncSHA256(raids, events, f, up)
+	crafts, orders := normalizedCrafts(sync.Crafts), normalizedOrders(sync.Orders)
+	sum := LootSyncSHA256(raids, events, f, up, crafts, orders)
 	var b strings.Builder
 	b.WriteString("-- CR Sidekick: Chain Reaction loot from " + commentText(server) + ". Do not edit: Sidekick rewrites it.\n")
 	b.WriteString(shaPrefix + sum + "\n")
@@ -269,8 +279,8 @@ func RenderLootSync(server string, sync *SyncResponse, f Features, up Uploaded) 
 	fmt.Fprintf(&b, "\tgenerated = %d,\n", sync.Generated)
 	fmt.Fprintf(&b, "\tfeatures = { loot = %t, roster = %t, bank = %t, calendar = %t, events = %t },\n",
 		f.Loot, f.Roster, f.Bank, f.Calendar, f.Events)
-	fmt.Fprintf(&b, "\tuploaded = { awards = %d, roster = %d, bank = %d, calendar = %d, raids = %d, signups = %d },\n",
-		up.Awards, up.Roster, up.Bank, up.Calendar, up.Raids, up.Signups)
+	fmt.Fprintf(&b, "\tuploaded = { awards = %d, roster = %d, bank = %d, calendar = %d, raids = %d, signups = %d, orders = %d },\n",
+		up.Awards, up.Roster, up.Bank, up.Calendar, up.Raids, up.Signups, up.Orders)
 	if len(raids) == 0 {
 		b.WriteString("\traids = {},\n")
 	} else {
@@ -291,6 +301,8 @@ func RenderLootSync(server string, sync *SyncResponse, f Features, up Uploaded) 
 		}
 		b.WriteString("\t},\n")
 	}
+	writeCrafts(&b, crafts)
+	writeOrders(&b, orders)
 	b.WriteString("}\n")
 	return []byte(b.String()), sum
 }

@@ -149,7 +149,8 @@ func TestGuildFeaturesOff(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, string(content),
 		"\tfeatures = { loot = false, roster = false, bank = false, calendar = false, events = false },\n"+
-			"\tuploaded = { awards = 0, roster = 0, bank = 0, calendar = 0, raids = 0, signups = 0 },\n\traids = {},\n\tevents = {},\n}\n")
+			"\tuploaded = { awards = 0, roster = 0, bank = 0, calendar = 0, raids = 0, signups = 0, orders = 0 },\n\traids = {},\n\tevents = {},\n"+
+			"\tcrafts = { professions = {}, crafters = {}, recipes = {} },\n\torders = {},\n}\n")
 	st := h.svc.Status()
 	require.Equal(t, StateConnected, st.State)
 	require.Equal(t, Features{}, st.Features)
@@ -310,9 +311,9 @@ func TestUploadedTimes(t *testing.T) {
 	h.svc.Sync(ctx)
 	want := Uploaded{Awards: tB.Unix(), Roster: tA.Unix(), Bank: tA.Unix(), Calendar: tA.Unix()}
 	require.Equal(t, render(AllFeatures(), want), lootSync(), "LootSync.lua is rewritten after the uploads")
-	require.Contains(t, lootSync(), "\tuploaded = { awards = 1796413700, roster = 1796413600, bank = 1796413600, calendar = 1796413600, raids = 0, signups = 0 },\n")
+	require.Contains(t, lootSync(), "\tuploaded = { awards = 1796413700, roster = 1796413600, bank = 1796413600, calendar = 1796413600, raids = 0, signups = 0, orders = 0 },\n")
 	require.Equal(t, 1, h.site.count(func(f *fakeSite) int { return f.syncCalls }), "from the answer it already has")
-	require.Equal(t, map[string]int64{"awards": tB.Unix(), "roster": tA.Unix(), "bank": tA.Unix(), "calendar": tA.Unix(), "raids": 0, "signups": 0},
+	require.Equal(t, map[string]int64{"awards": tB.Unix(), "roster": tA.Unix(), "bank": tA.Unix(), "calendar": tA.Unix(), "raids": 0, "signups": 0, "orders": 0},
 		h.st.Get().CRLootUploaded)
 
 	// A new award the site does not take yet: the times stay.
@@ -345,7 +346,7 @@ func TestUploadedTimes(t *testing.T) {
 	h.setFeatures(noRoster)
 	h.svc.Sync(ctx)
 	require.Equal(t, render(noRoster, want), lootSync())
-	require.Contains(t, lootSync(), fmt.Sprintf("\tuploaded = { awards = %d, roster = 0, bank = %d, calendar = %d, raids = 0, signups = 0 },\n",
+	require.Contains(t, lootSync(), fmt.Sprintf("\tuploaded = { awards = %d, roster = 0, bank = %d, calendar = %d, raids = 0, signups = 0, orders = 0 },\n",
 		want.Awards, want.Bank, want.Calendar))
 	require.Equal(t, tA.Unix(), h.st.Get().CRLootUploaded["roster"])
 

@@ -143,7 +143,7 @@ func TestSignups(t *testing.T) {
 	require.Contains(t, text, "\t\t\treserves = { { item = 17076, name = \"Тошка\", slug = \"тошка-фамилия\" } },\n")
 	require.Contains(t, text, "{ name = \"Тошка\", slug = \"тошка-фамилия\", status = \"yes\", role = \"healer\", group = 0, spec = \"priest_healer\" }")
 	require.Contains(t, text, "\t\t\tdeclined = { { name = \"Вася\", slug = \"вася-фамилия\" } },\n")
-	require.Contains(t, text, fmt.Sprintf("calendar = 0, raids = 0, signups = %d },", modTime()))
+	require.Contains(t, text, fmt.Sprintf("calendar = 0, raids = 0, signups = %d, orders = 0 },", modTime()))
 	require.Equal(t, FeatureStatus{At: testNow, Count: 3, Note: NoteSignupsUploaded}, h.svc.Status().Feature[FeatureLoot])
 	require.Equal(t, tosha.Fingerprint(), h.st.Get().CRLootSent[signupKeyPrefix+"42:Тошка"])
 	require.NotEqual(t, vasya.Fingerprint(), func() string { v := vasya; v.Reserves = nil; return v.Fingerprint() }(),
@@ -170,7 +170,7 @@ func TestSignups(t *testing.T) {
 	})
 	h.svc.Sync(ctx)
 	require.Equal(t, asSent(changed), h.site.signupPosts[1])
-	require.Contains(t, readSync(), fmt.Sprintf("signups = %d },", before), "not yet: the file shows the raid as it was")
+	require.Contains(t, readSync(), fmt.Sprintf("signups = %d, orders = 0 },", before), "not yet: the file shows the raid as it was")
 	require.NotContains(t, readSync(), "{ item = 18814, name = \"Тошка\"")
 	require.Equal(t, before, h.st.Get().CRLootUploaded["signups"])
 
@@ -179,7 +179,7 @@ func TestSignups(t *testing.T) {
 	require.Len(t, h.site.signupPosts, 2, "answered: not sent again")
 	text = readSync()
 	require.Contains(t, text, "{ item = 18814, name = \"Тошка\", slug = \"тошка-фамилия\" }, { item = 17076, name = \"Тошка\"")
-	require.Contains(t, text, fmt.Sprintf("signups = %d },", modTime()))
+	require.Contains(t, text, fmt.Sprintf("signups = %d, orders = 0 },", modTime()))
 	require.Greater(t, modTime(), before)
 
 	// A rejected signup is final for its version and notified; a signup the
@@ -194,7 +194,7 @@ func TestSignups(t *testing.T) {
 	require.Equal(t, asSent(gone, late), h.site.signupPosts[2])
 	require.Contains(t, h.notes.all(), Notice{Kind: NoticeSignupsRejected, Count: 1, Detail: "на сайте нет рейда"})
 	require.Equal(t, calls+1, h.site.count(func(f *fakeSite) int { return f.syncCalls }), "nothing changed on the site")
-	require.Contains(t, readSync(), fmt.Sprintf("signups = %d },", modTime()))
+	require.Contains(t, readSync(), fmt.Sprintf("signups = %d, orders = 0 },", modTime()))
 	h.svc.Sync(ctx)
 	require.Len(t, h.site.signupPosts, 3)
 
@@ -210,7 +210,7 @@ func TestSignups(t *testing.T) {
 	writeSavedSignups(t, path, GameSignup{UID: "42:Вася", Raid: 42, Name: "Вася", Status: "yes", At: late.At + 60, Changed: late.Changed + 60})
 	h.svc.Sync(ctx)
 	require.Len(t, h.site.signupPosts, 3)
-	require.Contains(t, readSync(), "calendar = 0, raids = 0, signups = 0 },")
+	require.Contains(t, readSync(), "calendar = 0, raids = 0, signups = 0, orders = 0 },")
 }
 
 // Signups go up in batches; a failed request leaves the rest for the next

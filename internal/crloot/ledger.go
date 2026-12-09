@@ -43,6 +43,7 @@ const (
 	uploadedCalendar = "calendar"
 	uploadedRaids    = "raids"
 	uploadedSignups  = "signups"
+	uploadedOrders   = "orders"
 )
 
 // LoadUploaded returns the upload times recorded for server.
@@ -53,7 +54,7 @@ func (l StoreLedger) LoadUploaded(server string) Uploaded {
 	}
 	u := st.CRLootUploaded
 	return Uploaded{Awards: u[uploadedAwards], Roster: u[uploadedRoster], Bank: u[uploadedBank], Calendar: u[uploadedCalendar],
-		Raids: u[uploadedRaids], Signups: u[uploadedSignups]}
+		Raids: u[uploadedRaids], Signups: u[uploadedSignups], Orders: u[uploadedOrders]}
 }
 
 // SaveUploaded replaces the recorded upload times with up, for server.
@@ -65,7 +66,7 @@ func (l StoreLedger) SaveUploaded(server string, up Uploaded) error {
 		s.CRLootServer = server
 		s.CRLootUploaded = map[string]int64{
 			uploadedAwards: up.Awards, uploadedRoster: up.Roster, uploadedBank: up.Bank, uploadedCalendar: up.Calendar,
-			uploadedRaids: up.Raids, uploadedSignups: up.Signups,
+			uploadedRaids: up.Raids, uploadedSignups: up.Signups, uploadedOrders: up.Orders,
 		}
 	})
 }

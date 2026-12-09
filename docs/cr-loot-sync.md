@@ -12,6 +12,7 @@ cr.danpiel.net ──GET /api/loot/sync──▶ Sidekick ──writes──▶ 
                ◀─POST /api/loot/awards─ Sidekick ◀─reads── WTF/Account/*/SavedVariables/ChainReactionCompanion.lua
                ◀─POST /api/loot/raids──
                ◀─POST /api/loot/signups─
+               ◀─POST /api/loot/orders──
 ```
 
 An addon cannot reach the network. WoW reads the addon's Lua files at login and at every `/reload`, and
@@ -30,6 +31,12 @@ writes SavedVariables at `/reload`, logout and exit. So:
   (addon messages, the addon's own protocol, docs/raid.md of the addon), which keeps it in `loot.Signups`;
   an officer's own signups go there directly. Sidekick uploads them like the raid edits, and `uploaded.signups`
   tells the addon when the site has them.
+- **craft orders in, out**: the site's crafts catalog (the recipes the guild's characters know and who knows
+  them) and the guild's craft orders come with the sync and go into `LootSync.lua` (`crafts`, `orders`). A
+  member orders a recipe from a guild crafter, and a crafter accepts, makes or declines an order, in game; as
+  with the signups the member's addon whispers an officer's addon, which keeps the record in `loot.Orders`.
+  Sidekick uploads the records like the signups, and `uploaded.orders` tells the addon when the site has them.
+  In game an order is always for the character that sends it.
 
 The feature is separate from Chronicle: its own sign-in, its own server, and none of its data goes into
 `ChronicleCompanionForeverDB.collections` (which Sidekick drains to Chronicle).
@@ -90,7 +97,17 @@ Bearer. Supports `If-None-Match` (the answer carries an `ETag`; `304` when uncha
       "loot": [{"boss": "Magmadar", "items": [18203, 17065]}, {"boss": "С нескольких боссов", "items": [18264]}],
       "items": {"18814": {"name": "Choker of the Fire Lord", "quality": 4}}
     }
-  ]
+  ],
+  "crafts": {
+    "professions": [{"id": 197, "name": "Портняжное дело"}],
+    "crafters": [{"slug": "danpiel-evergrowing", "name": "Danpiel",
+      "skills": [{"profession": 197, "skill": 260, "max": 300}]}],
+    "recipes": [{"id": 99903, "profession": 197, "name": "Плащ из рунной ткани", "nameEn": "Runecloth Cloak",
+      "item": 13860, "search": "плащ из рунной ткани runecloth cloak", "crafters": ["danpiel-evergrowing"]}]
+  },
+  "orders": [{"id": 42, "recipe": 99903, "name": "Плащ из рунной ткани", "profession": 197,
+    "crafter": "danpiel-evergrowing", "crafterName": "Danpiel", "forSlug": "тошка-фамилия", "forName": "Тошка",
+    "note": "к пятнице", "status": "open", "at": 1764870000, "updated": 1764870000}]
 }
 ```
 
@@ -126,6 +143,18 @@ Bearer. Supports `If-None-Match` (the answer carries an `ETag`; `304` when uncha
   `paladin_retribution` (dps), `hunter_dps`, `rogue_dps`, `priest_healer` (healer), `priest_dps`,
   `shaman_elemental`, `shaman_enhancement`, `shaman_restoration` (healer), `mage_dps`, `warlock_dps`,
   `druid_balance`, `druid_feralcat`, `druid_feralbear` (tank), `druid_restoration` (healer); the others dps.
+- `crafts.recipes` is every recipe a guild character knows (the site's crafts catalog), ordered by `name`: `name`
+  is Russian when the Armory has it, else English, `nameEn` English, `item` the item it makes (0 when not known),
+  `search` the lowercased `name` and `nameEn` joined by a space (Go lowercases Cyrillic, Lua cannot), `crafters`
+  the slugs of the characters who know it, best skill first. `crafts.crafters` is each character named in some
+  recipe's `crafters`, with its game first name and its professions' skill; `crafts.professions` the id and
+  Russian name of every profession used. A site from before craft orders sends no `crafts`: Sidekick writes the
+  empty catalog.
+- `orders` are the guild's craft orders that are active (`open`, `accepted`) or changed in the last 7 days,
+  newest first; `status` is `open`, `accepted`, `done`, `declined` or `cancelled`. `forSlug` and `forName` are the
+  character the order is for (in game: the one who asked), `crafter` and `crafterName` the one asked to make it;
+  `name` is the recipe's name, `at` when the order was made, `updated` when it last changed. Absent from older
+  sites: Sidekick writes an empty list.
 
 ### Awards: `POST /api/loot/awards`
 
@@ -203,6 +232,43 @@ Bearer, officer. JSON body, at most 50 signups:
 - Last writer wins against the page and Discord, as with the raid edits.
 - Under the `loot` switch, like the awards.
 
+### Craft orders from the game: `POST /api/loot/orders`
+
+Bearer, officer. JSON body, at most 50 records:
+
+```json
+{"orders": [
+  {"uid": "o:Тошка:1764870000", "kind": "new", "name": "Тошка", "recipe": 99903, "crafter": "danpiel-evergrowing",
+   "note": "к пятнице", "at": 1764870000, "by": "Данпиэль"},
+  {"uid": "m:42:Danpiel", "kind": "move", "name": "Danpiel", "order": 42, "status": "accepted",
+   "at": 1764870100, "by": "Данпиэль"}
+]}
+```
+
+→ `200 {"results": [{"uid": "o:Тошка:1764870000", "status": "created", "order": 43},
+{"uid": "m:42:Danpiel", "status": "updated", "order": 42}]}`, one result per record, in order.
+
+- In game a player is a character: an order is always for the character that sends it (`name`, the sender of the
+  addon message), and only the crafter character itself answers it, only the asking character cancels it.
+  `kind` `new`: `recipe` the site's recipe id, `crafter` the crafter's slug, `note` at most 100 characters (left
+  out when empty). `kind` `move`: `order` the site's order id, `status` `accepted`, `done` or `declined` (sent by
+  the crafter character) or `cancelled` (sent by the asking character). Only the fields of the record's `kind`
+  are sent.
+- `status` of a result: `created` (a new order), `updated` (an answer applied), `unchanged` (the same order is
+  already active, a retry, or the order is already in that status), `rejected` with `error` (unknown character,
+  recipe or order; the crafter does not know the recipe; ordering from one's own character; too many active
+  orders; not the crafter or not the asker; a move the order's status does not allow). All four are final for
+  that version of the record; any other answer is retried later.
+- The site finds the characters by first name in the guild roster, as with the signups; the order is for the
+  asking character; its account is the Battle.net account that character is on when the site knows it. The
+  Discord messages follow as for orders made on the site.
+- After the site created or changed an order Sidekick fetches the sync again, so `LootSync.lua` shows it before
+  `uploaded.orders` tells the addon the site has it.
+- A site from before craft orders answers `404` (or `405`) to this endpoint. Sidekick then logs it once, leaves
+  the records unanswered (nothing goes into its ledger and `uploaded.orders` stays), does not count it as an error
+  of the sync, and tries again on the next pass.
+- Under the `loot` switch, like the awards.
+
 ## Files in the game folder
 
 ### `Interface/AddOns/ChainReactionCompanion/LootSync.lua` (Sidekick writes)
@@ -234,6 +300,19 @@ ChronicleLootSync = {
 			items = { [18814] = { name = "Choker of the Fire Lord", quality = 4 } },
 		},
 	},
+	crafts = {
+		professions = { { id = 197, name = "Портняжное дело" } },
+		crafters = { { slug = "danpiel-evergrowing", name = "Danpiel", skills = { { profession = 197, skill = 260, max = 300 } } } },
+		recipes = {
+			{ id = 99903, profession = 197, name = "Плащ из рунной ткани", nameEn = "Runecloth Cloak", item = 13860,
+				search = "плащ из рунной ткани runecloth cloak", crafters = { "danpiel-evergrowing" } },
+		},
+	},
+	orders = {
+		{ id = 42, recipe = 99903, name = "Плащ из рунной ткани", profession = 197, crafter = "danpiel-evergrowing",
+			crafterName = "Danpiel", forSlug = "тошка-фамилия", forName = "Тошка", note = "к пятнице", status = "open",
+			at = 1764870000, updated = 1764870000 },
+	},
 }
 ```
 
@@ -242,6 +321,13 @@ ChronicleLootSync = {
 - The file is replaced atomically (temporary file in the same folder, then rename) and only when the
   `sha256:` line differs, so an unchanged answer does not touch it.
 - An empty `raids` is still written (`raids = {}`): the addon then shows that there is nothing to reserve.
+- `crafts` and `orders` are always written, as `crafts = { professions = {}, crafters = {}, recipes = {} }` and
+  `orders = {}` when the site sent none or is older and sent nothing. All keys are plain identifiers (none a Lua
+  keyword: the order's "for" is `forSlug`/`forName`). The `sha256:` line covers raids, events, features, uploaded,
+  crafts and orders, so a change in orders or recipes rewrites the file.
+- `uploaded` also has `orders`, like `signups`: Unix seconds when the site last answered an orders upload from
+  this computer, and the sync fetched after it is what the file shows (`uploaded = { …, signups = 0, orders = 0 }`
+  is 0 until the first one, or with the `loot` switch off).
 - LF line endings, no BOM.
 
 ### `WTF/Account/<account>/SavedVariables/ChainReactionCompanion.lua` (the addon writes)
@@ -281,8 +367,8 @@ ChronicleCompanionForeverDB = {
 - `Uid` is unique per award; `Raid` and `Zone` are 0 when the addon had no site raid; `Slug` is "" when not
   known; `Kind` is `sr`, `ms` or `os`; `Roll` is 0 without a roll; `At` and `Changed` are Unix seconds.
 - `Deleted = true` marks an award undone in game (a tombstone, kept so the site removes it too).
-- Other keys of `loot` (settings, counters) are the addon's own; Sidekick ignores them, except `RaidEdits` and
-  `Signups`.
+- Other keys of `loot` (settings, counters) are the addon's own; Sidekick ignores them, except `RaidEdits`,
+  `Signups` and `Orders`.
 - The file is the game's own serialization (`["key"] = value,`, `-- [n]` comments after array items).
   Sidekick only reads it and never writes it.
 
@@ -341,3 +427,29 @@ The signups taken in game are next to them, one record per raid and character:
   sends `uid`, `raid`, `name`, `status`, `spec`, `reserves`, `at` and `by`.
 - The addon drops a record once `uploaded.signups` in `LootSync.lua` is at least its `Changed`, as with the raid
   edits.
+
+The craft orders taken in game are next to them, on an officer's computer: its own, and those its addon took
+from members. One record per order made or per answer given:
+
+```lua
+		["Orders"] = {
+			{ ["Uid"] = "o:Тошка:1764870000", ["Kind"] = "new", ["Name"] = "Тошка", ["Recipe"] = 99903,
+			  ["Crafter"] = "danpiel-evergrowing", ["Note"] = "к пятнице", ["At"] = 1764870000,
+			  ["Changed"] = 1764870005, ["By"] = "Данпиэль" },
+			{ ["Uid"] = "m:42:Danpiel", ["Kind"] = "move", ["Name"] = "Danpiel", ["Order"] = 42,
+			  ["Status"] = "accepted", ["At"] = 1764870100, ["Changed"] = 1764870101, ["By"] = "Данпиэль" },
+		},
+```
+
+- `Kind` `new`: `Name` is the asking character's first name (the sender), `Recipe` the site's recipe id, `Crafter`
+  the crafter's slug, `Note` at most 100 characters (may be `""`). `Uid` is `o:<Name>:<At>`.
+- `Kind` `move`: `Order` is the site's order id, `Status` `accepted`, `done` or `declined` (sent by the crafter
+  character) or `cancelled` (sent by the asking character), `Name` the sender. `Uid` is `m:<Order>:<Name>`; a
+  later answer to the same order by the same character replaces the record (the same `Uid`, new fields, a new
+  `Changed`).
+- `At` is when the player did it, `Changed` when the officer's addon stored it, `By` the officer.
+- Sidekick uploads a record when its `Uid` is new or its fingerprint (all its fields) differs from the version
+  the site last answered for, from every account's file; records without `Uid` or `Kind` are skipped. It sends
+  `uid`, `kind`, `name`, `at`, `by` and the fields of the record's kind.
+- The addon drops a record once `uploaded.orders` in `LootSync.lua` is at least its `Changed`, or 7 days after
+  `Changed`.

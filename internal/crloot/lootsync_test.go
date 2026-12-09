@@ -66,13 +66,13 @@ func TestRenderLootSyncMatchesContract(t *testing.T) {
 	want = strings.Replace(want, "-- sha256:<hex of the canonical raids JSON>", "-- sha256:"+sum, 1)
 	// cr-guild-sync.md adds the switches and the upload times after generated
 	// and the events after the raids.
-	uploadedLine := "\tuploaded = { awards = 1796413531, roster = 1796413531, bank = 1796410020, calendar = 0, raids = 0, signups = 0 },\n"
+	uploadedLine := "\tuploaded = { awards = 1796413531, roster = 1796413531, bank = 1796410020, calendar = 0, raids = 0, signups = 0, orders = 0 },\n"
 	guildDoc, err := os.ReadFile(filepath.Join("..", "..", "docs", "cr-guild-sync.md"))
 	require.NoError(t, err)
 	require.Contains(t, string(guildDoc), uploadedLine, "the uploaded sample of cr-guild-sync.md")
 	want = strings.Replace(want, "\tgenerated = 1764850000,\n",
 		"\tgenerated = 1764850000,\n\tfeatures = { loot = true, roster = true, bank = true, calendar = true, events = true },\n"+uploadedLine, 1)
-	want = strings.TrimSuffix(want, "}\n") + "\tevents = {},\n}\n"
+	want = strings.Replace(want, "\tcrafts = {\n", "\tevents = {},\n\tcrafts = {\n", 1)
 	require.Equal(t, want, string(got))
 	require.NotContains(t, string(got), "\r")
 	require.False(t, strings.HasPrefix(string(got), "\xef\xbb\xbf"))
@@ -108,12 +108,13 @@ func TestRenderLootSyncEventsAndFeatures(t *testing.T) {
 	got, sum := RenderLootSync("https://cr.danpiel.net", sync, AllFeatures(), up)
 	text := string(got)
 	require.Contains(t, text, "\tfeatures = { loot = true, roster = true, bank = true, calendar = true, events = true },\n"+
-		"\tuploaded = { awards = 10, roster = 20, bank = 30, calendar = 40, raids = 50, signups = 60 },\n\traids = {\n")
-	require.True(t, strings.HasSuffix(text, "\t},\n"+
+		"\tuploaded = { awards = 10, roster = 20, bank = 30, calendar = 40, raids = 50, signups = 60, orders = 0 },\n\traids = {\n")
+	require.Contains(t, text, "\t},\n"+
 		"\tevents = {\n"+
 		"\t\t{ id = \"raid-12\", title = \"Огненные Недра\", starts = 1796420700, kind = \"raid\", zoneName = \"Огненные Недра\",\n"+
 		"\t\t  signups = 18, url = \"https://cr.danpiel.net/loot/12\", calendar = false },\n"+
-		"\t},\n}\n"), text)
+		"\t},\n\tcrafts = {\n")
+	require.True(t, strings.HasSuffix(text, "\t},\n}\n"), text)
 	require.Equal(t, sum, fileSHA(got))
 
 	globals, err := DecodeSavedVariables(got)
@@ -153,8 +154,9 @@ print("ok")
 	require.NotEqual(t, sum, offSum)
 	require.Contains(t, string(got),
 		"\tfeatures = { loot = false, roster = true, bank = false, calendar = false, events = false },\n"+
-			"\tuploaded = { awards = 0, roster = 20, bank = 0, calendar = 0, raids = 0, signups = 0 },\n\traids = {},\n\tevents = {},\n}\n")
-	require.Equal(t, offSum, LootSyncSHA256(nil, nil, off, Uploaded{Roster: 20}))
+			"\tuploaded = { awards = 0, roster = 20, bank = 0, calendar = 0, raids = 0, signups = 0, orders = 0 },\n\traids = {},\n\tevents = {},\n\tcrafts = {\n")
+	require.Contains(t, string(got), "\torders = {\n\t\t{ id = 42,", "the crafts catalog and the orders are not part of the loot switch")
+	require.Equal(t, offSum, LootSyncSHA256(nil, nil, off, Uploaded{Roster: 20}, sync.Crafts, sync.Orders))
 	require.NoError(t, os.WriteFile(path, got, 0o644))
 	runLua(t, "dofile("+luaString(path)+")\n"+`local s = ChronicleLootSync
 assert(s.features.loot == false and s.features.roster == true and s.features.events == false)
@@ -167,8 +169,8 @@ print("ok")
 func TestRenderLootSyncEmptyAndEscaped(t *testing.T) {
 	t.Parallel()
 	got, sum := RenderLootSync("https://cr.danpiel.net", &SyncResponse{Version: 1, Site: "https://cr.danpiel.net", Guild: "Chain Reaction", Generated: 5}, AllFeatures(), Uploaded{})
-	require.Contains(t, string(got), "\tuploaded = { awards = 0, roster = 0, bank = 0, calendar = 0, raids = 0, signups = 0 },\n\traids = {},\n\tevents = {},\n")
-	require.Equal(t, sum, LootSyncSHA256([]Raid{}, []Event{}, AllFeatures(), Uploaded{}), "absent and empty lists are the same answer")
+	require.Contains(t, string(got), "\tuploaded = { awards = 0, roster = 0, bank = 0, calendar = 0, raids = 0, signups = 0, orders = 0 },\n\traids = {},\n\tevents = {},\n")
+	require.Equal(t, sum, lootSha([]Raid{}, []Event{}, AllFeatures(), Uploaded{}), "absent and empty lists are the same answer")
 
 	raid := Raid{
 		ID: 1, Title: "q\"b\\s\nr\r\tz\x7f", ZoneName: "Наксрамас",
@@ -220,30 +222,30 @@ func TestLootSyncSHA256(t *testing.T) {
 	a := []Raid{{ID: 1, Items: map[string]Item{"1": {Name: "x"}, "2": {Name: "y"}}}}
 	b := []Raid{{ID: 1, Items: map[string]Item{"2": {Name: "y"}, "1": {Name: "x"}}, Reserves: []Reserve{}, Signups: []Signup{},
 		Declined: []Declined{}, Loot: []LootGroup{}}}
-	require.Equal(t, LootSyncSHA256(a, nil, all, none), LootSyncSHA256(b, []Event{}, all, none), "map order and nil lists do not matter")
+	require.Equal(t, lootSha(a, nil, all, none), lootSha(b, []Event{}, all, none), "map order and nil lists do not matter")
 	c := []Raid{{ID: 1, Items: map[string]Item{"1": {Name: "x"}, "2": {Name: "z"}}}}
-	require.NotEqual(t, LootSyncSHA256(a, nil, all, none), LootSyncSHA256(c, nil, all, none))
+	require.NotEqual(t, lootSha(a, nil, all, none), lootSha(c, nil, all, none))
 	d := []Raid{{ID: 1, Items: a[0].Items, Signups: []Signup{{Name: "Тошка", Status: "yes", Role: "healer"}}}}
-	require.NotEqual(t, LootSyncSHA256(a, nil, all, none), LootSyncSHA256(d, nil, all, none), "signups are covered")
+	require.NotEqual(t, lootSha(a, nil, all, none), lootSha(d, nil, all, none), "signups are covered")
 	withSpec := []Raid{{ID: 1, Items: a[0].Items, Signups: []Signup{{Name: "Тошка", Status: "yes", Role: "healer", Spec: "priest_healer"}}}}
-	require.NotEqual(t, LootSyncSHA256(d, nil, all, none), LootSyncSHA256(withSpec, nil, all, none), "the signups' specs are covered")
+	require.NotEqual(t, lootSha(d, nil, all, none), lootSha(withSpec, nil, all, none), "the signups' specs are covered")
 	for name, changed := range map[string]Raid{
 		"declined": {ID: 1, Items: a[0].Items, Declined: []Declined{{Name: "Вася"}}},
 		"locks":    {ID: 1, Items: a[0].Items, Locks: 1764866400},
 		"loot":     {ID: 1, Items: a[0].Items, Loot: []LootGroup{{Boss: "Magmadar", Items: []int64{18203}}}},
 	} {
-		require.NotEqual(t, LootSyncSHA256(a, nil, all, none), LootSyncSHA256([]Raid{changed}, nil, all, none), name+" is covered")
+		require.NotEqual(t, lootSha(a, nil, all, none), lootSha([]Raid{changed}, nil, all, none), name+" is covered")
 	}
 	nilGroup := []Raid{{ID: 1, Items: a[0].Items, Loot: []LootGroup{{Boss: "Пусто"}}}}
 	emptyGroup := []Raid{{ID: 1, Items: a[0].Items, Loot: []LootGroup{{Boss: "Пусто", Items: []int64{}}}}}
-	require.Equal(t, LootSyncSHA256(nilGroup, nil, all, none), LootSyncSHA256(emptyGroup, nil, all, none), "a group's absent items are empty")
+	require.Equal(t, lootSha(nilGroup, nil, all, none), lootSha(emptyGroup, nil, all, none), "a group's absent items are empty")
 	require.Nil(t, nilGroup[0].Loot[0].Items, "hashing leaves the answer as it came")
-	require.NotEqual(t, LootSyncSHA256(a, nil, all, none), LootSyncSHA256(a, guildEvents(), all, none), "events are covered")
+	require.NotEqual(t, lootSha(a, nil, all, none), lootSha(a, guildEvents(), all, none), "events are covered")
 	noBank := all
 	noBank.Bank = false
-	require.NotEqual(t, LootSyncSHA256(a, nil, all, none), LootSyncSHA256(a, nil, noBank, none), "the switches are covered")
-	require.NotEqual(t, LootSyncSHA256(a, nil, all, none), LootSyncSHA256(a, nil, all, Uploaded{Calendar: 1}), "the upload times are covered")
-	require.NotEqual(t, LootSyncSHA256(a, nil, all, none), LootSyncSHA256(a, nil, all, Uploaded{Signups: 1}), "uploaded.signups is covered")
+	require.NotEqual(t, lootSha(a, nil, all, none), lootSha(a, nil, noBank, none), "the switches are covered")
+	require.NotEqual(t, lootSha(a, nil, all, none), lootSha(a, nil, all, Uploaded{Calendar: 1}), "the upload times are covered")
+	require.NotEqual(t, lootSha(a, nil, all, none), lootSha(a, nil, all, Uploaded{Signups: 1}), "uploaded.signups is covered")
 
 	// The header is not part of the hash: a new "generated" alone does not rewrite the file.
 	_, s1 := RenderLootSync("https://cr.danpiel.net", &SyncResponse{Version: 1, Generated: 1, Raids: a}, all, none)
