@@ -70,7 +70,7 @@ type Config struct {
 	// ChronicleSidekickBridge SavedVariables artifact.
 	CaptureSidekickStorage func(wowdir.Install) bool
 	// CaptureForeverScouting reports whether this install uses the optional
-	// ChronicleCompanionForever collections artifact.
+	// collections artifact of Chain Reaction Companion (ChronicleCompanionForever before the rename).
 	CaptureForeverScouting func(wowdir.Install) bool
 	// AppendGroupKey identifies an independently appended stream within one
 	// install. Empty keeps the install-wide grouping used by standard clients.

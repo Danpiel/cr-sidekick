@@ -16,9 +16,11 @@
 > 2026-12-06, because it does far more than send logs to Chronicle. Combat logs go to
 > [Forever Logs](https://foreverlogs.gg) by default (Chronicle stays one switch away, see [Forever Logs](#forever-logs));
 > on top of that it carries raid loot and guild data between the guild site [cr.danpiel.net](https://cr.danpiel.net)
-> and the WoW Forever addon Chain Reaction Companion ([Danpiel/ChronicleCompanionForever](https://github.com/Danpiel/ChronicleCompanionForever))
+> and the WoW Forever addon Chain Reaction Companion ([Danpiel/ChainReactionCompanion](https://github.com/Danpiel/ChainReactionCompanion))
 > (see [Chain Reaction guild sync](#chain-reaction-guild-sync)). Releases are Windows and Linux only, signed with the
-> project's own update key: it updates itself from its own releases only.
+> project's own update key: it updates itself from its own releases only. It installs a new version by itself and
+> restarts (it looks at launch and every 4 hours, and waits for an upload under way to finish); **Install updates
+> automatically** on the **Game & app** page turns that off, leaving the Update button.
 >
 > What kept the old name on purpose: the executable `chronicle-sidekick.exe`, the portable release assets
 > `Chronicle-Sidekick-*` (older versions update themselves by those names), the settings folder
@@ -80,12 +82,13 @@ links.
 ## Chain Reaction guild sync
 
 For the guild Chain Reaction, Sidekick is the bridge between the guild site [cr.danpiel.net](https://cr.danpiel.net)
-and the WoW Forever addon Chain Reaction Companion (`/cr` in game; its folder and saved data keep the name
-ChronicleCompanionForever): the game has no internet, so Sidekick carries the data both
+and the WoW Forever addon Chain Reaction Companion (`/cr` in game; its folder is `ChainReactionCompanion`,
+`ChronicleCompanionForever` before the rename): the game has no internet, so Sidekick carries the data both
 ways. While connected it writes what the site sends to
-`Interface/AddOns/ChronicleCompanionForever/LootSync.lua` in every Forever folder that has the addon (the addon
+`Interface/AddOns/ChainReactionCompanion/LootSync.lua` in every Forever folder that has the addon (the addon
 reads it at login or /reload), and uploads what the addon saved in
-`WTF/Account/*/SavedVariables/ChronicleCompanionForever.lua`:
+`WTF/Account/*/SavedVariables/ChainReactionCompanion.lua` (while the old version is installed, its folder and
+`ChronicleCompanionForever.lua`):
 
 | Data | Direction |
 | --- | --- |
@@ -100,11 +103,18 @@ reads it at login or /reload), and uploads what the addon saved in
 Each kind has its own switch on the **Guild sync** page (raid edits and signups go with loot); a switch that is off stops both the addon's collecting
 and the transfer on this computer. The guild master and officers connect from the same page; this sign-in is
 separate from Chronicle's. The page also installs or updates the addon in each Forever folder with one click,
-from the newest [release](https://github.com/Danpiel/ChronicleCompanionForever/releases/latest), keeping the
-replaced version in `Interface/ChronicleSidekick-Backup`. Sidekick looks for a new release at launch and every 6
-hours and, unless **Update automatically** is off, updates an installed addon by itself while the game is closed
-(right after it closes, when it was running); development copies (links, git checkouts) are never touched. `-loot-server` or `CR_LOOT_URL` points it at another
-site for development. See [the loot sync contract](docs/cr-loot-sync.md) and
+from the newest [release](https://github.com/Danpiel/ChainReactionCompanion/releases/latest), keeping the
+replaced version in `Interface/ChronicleSidekick-Backup`. Sidekick looks for a new release at launch and every
+hour and, unless **Update automatically** is off, updates an installed addon by itself as soon as it finds one:
+right away while the game is closed. While the game runs, it installs right away only when a `/reload` loads the
+new version whole: the same `.toc` file list and load directives, and no file the installed version lacks, as the
+game reads a `.toc` and finds new files only at its start. Otherwise it installs right after the game closes.
+Development copies (links, git checkouts) are never touched. Installing the renamed addon where
+`ChronicleCompanionForever` is moves the old folder to the backups too, so the game never loads both. While the game
+is closed, Sidekick copies each account's `ChronicleCompanionForever.lua` (and `.lua.bak`) to
+`ChainReactionCompanion.lua` where that file does not exist yet: the game names the SavedVariables file after the
+folder, and the global inside, `ChronicleCompanionForeverDB`, kept its name. `-loot-server` or `CR_LOOT_URL` points
+it at another site for development. See [the loot sync contract](docs/cr-loot-sync.md) and
 [the guild sync contract](docs/cr-guild-sync.md) for the endpoints and file formats.
 
 ## Development

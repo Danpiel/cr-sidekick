@@ -118,6 +118,8 @@ func demo(lang string, now time.Time) ui.State {
 		Lang:         lang,
 		Version:      "0.22.0",
 		StartAtLogin: true,
+		SelfUpdate:   true,
+		AutoUpdate:   true,
 		Chronicle: ui.Chronicle{
 			Target:    ui.TargetForeverLogs,
 			Targets:   []ui.Option{{Value: ui.TargetForeverLogs, Label: "Forever Logs"}, {Value: ui.TargetChronicle, Label: "Chronicle"}},

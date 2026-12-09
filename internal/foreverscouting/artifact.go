@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"time"
+
+	"github.com/Danpiel/cr-sidekick/internal/addon"
 )
 
 const (
@@ -58,6 +60,7 @@ func build(root, selectedPath string) (Envelope, []Warning, error) {
 	if err != nil {
 		return envelope, nil, err
 	}
+	names := addon.SavedVariablesFiles(root)
 	var warnings []Warning
 	var selected Source
 	var newest *big.Rat
@@ -89,8 +92,15 @@ func build(root, selectedPath string) (Envelope, []Warning, error) {
 			warnings = append(warnings, Warning{savedDir, errors.New("SavedVariables path is not a regular directory")})
 			continue
 		}
-		path := filepath.Join(savedDir, "ChronicleCompanionForever.lua")
-		info, err = os.Lstat(path)
+		// The renamed addon saves ChainReactionCompanion.lua, the old one ChronicleCompanionForever.lua: the installed
+		// addon's file, else the other one.
+		var path, name string
+		for _, candidate := range names {
+			path, name = filepath.Join(savedDir, candidate), candidate
+			if info, err = os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+				break
+			}
+		}
 		if errors.Is(err, os.ErrNotExist) {
 			continue
 		}
@@ -105,7 +115,7 @@ func build(root, selectedPath string) (Envelope, []Warning, error) {
 		if selectedPath != "" && path != selectedPath {
 			continue
 		}
-		source := filepath.ToSlash(filepath.Join("WTF", "Account", account, "SavedVariables", "ChronicleCompanionForever.lua"))
+		source := filepath.ToSlash(filepath.Join("WTF", "Account", account, "SavedVariables", name))
 		body, readErr := os.ReadFile(path)
 		var span Span
 		var present bool

@@ -20,8 +20,8 @@ import (
 // The guild sync: Sidekick is the bridge between the guild site and the guild addon (crloot), and installs the
 // addon into WoW Forever folders.
 
-// addonCheckEvery is how often Sidekick looks for a new addon release.
-const addonCheckEvery = 6 * time.Hour
+// addonCheckEvery is how often Sidekick looks for a new addon release, which it installs as soon as it finds it.
+const addonCheckEvery = time.Hour
 
 // lootInstallDirs lists the configured WoW Forever folders, where the guild
 // sync writes LootSync.lua and reads the addon's SavedVariables.
@@ -182,7 +182,7 @@ func (a *app) SetFeature(key string, on bool) {
 
 var addonHTTP = &http.Client{Timeout: 5 * time.Minute}
 
-// checkAddon looks for the newest addon release at launch and then every few hours.
+// checkAddon looks for the newest addon release at launch and then every addonCheckEvery.
 func (a *app) checkAddon(ctx context.Context) {
 	t := time.NewTicker(addonCheckEvery)
 	defer t.Stop()
@@ -221,22 +221,40 @@ func (a *app) checkAddonOnce(ctx context.Context) {
 	}
 }
 
-// autoUpdateAddon updates the guild addon by itself in every WoW Forever folder that has an older version. Only
-// while no game runs: the game reads its addons' files at start, and a /reload over a swapped folder would load new
-// files under the old .toc. With the game running it waits for onStatus, which calls it again when the game closes.
-// Folders without the addon and development copies are left alone, as is everything when the switch is off.
+// gameIsRunning reports whether the engine last saw a game running.
+func (a *app) gameIsRunning() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return gameRunning(a.status.State)
+}
+
+// autoUpdateAddon is the guild addon's automatic update. It runs when a release check ends, at launch once the
+// engine has looked for the game, and when the game closes. With the game closed it first carries the old addon's
+// saved data over to the renamed addon (migrateAddonData). Then, unless the switch is off, it updates every WoW
+// Forever folder whose addon is older than the newest release, as addon.Package.PlanFor decides: with the game closed
+// right away; with the game running right away when the next /reload loads the new version whole, and otherwise the
+// release is staged (downloaded and checked, kept in memory) and installed when the game closes, which calls this
+// again. Folders without the addon and development copies are left alone.
 func (a *app) autoUpdateAddon() {
 	if !a.addonAutoMu.TryLock() {
 		return // a pass is under way
 	}
 	defer a.addonAutoMu.Unlock()
-	if a.stateDebug || a.store.Get().AddonAutoUpdateOff {
+	if a.stateDebug {
 		return // the state debug mode's statuses are made up
 	}
 	a.mu.Lock()
 	seen, running := a.statusSeen, gameRunning(a.status.State)
 	a.mu.Unlock()
-	if !seen || running {
+	if !seen {
+		return
+	}
+	dirs := a.lootInstallDirs()
+	if !running {
+		a.migrateAddonData(dirs)
+	}
+	if a.store.Get().AddonAutoUpdateOff {
+		a.setAddonStaged(nil)
 		return
 	}
 	a.addonMu.Lock()
@@ -245,10 +263,35 @@ func (a *app) autoUpdateAddon() {
 	if rel.ZipURL == "" {
 		return // not checked yet: checkAddonOnce calls again
 	}
-	for _, dir := range addonUpdatesFor(a.lootInstallDirs(), rel) {
-		a.logger.Info("updating the guild addon by itself", "dir", dir, "to", rel.Version)
-		a.installAddon(dir, true)
+	todo := addonUpdatesFor(dirs, rel)
+	if len(todo) == 0 {
+		a.setAddonStaged(nil)
+		return
 	}
+	pkg, err := a.addonPackage(rel)
+	if err != nil {
+		a.logger.Warn("download the guild addon", "version", rel.Version, "err", err)
+		return
+	}
+	a.addonMu.Lock()
+	before := a.addonStaged
+	a.addonMu.Unlock()
+	staged := map[string]string{}
+	for _, dir := range todo {
+		switch pkg.PlanFor(dir, running) {
+		case addon.InstallNow:
+			a.logger.Info("updating the guild addon by itself", "dir", dir, "to", rel.Version, "game_running", running)
+			if err := a.installAddon(dir, pkg, true); err != nil && running {
+				staged[dir] = rel.Version // the game may hold a file: try again once it has closed
+			}
+		case addon.InstallAtExit:
+			if before[dir] != rel.Version {
+				a.logger.Info("the guild addon waits for the game to close: it needs a restart to load", "dir", dir, "to", rel.Version)
+			}
+			staged[dir] = rel.Version
+		}
+	}
+	a.setAddonStaged(staged)
 }
 
 // addonUpdatesFor lists the folders of dirs whose guild addon is older than rel: not those without the addon, nor
@@ -263,12 +306,55 @@ func addonUpdatesFor(dirs []string, rel addon.Release) []string {
 	return out
 }
 
+// addonPackage is rel downloaded and checked. The newest one is kept, for the next folder and for the game's exit.
+func (a *app) addonPackage(rel addon.Release) (*addon.Package, error) {
+	a.addonPkgMu.Lock()
+	defer a.addonPkgMu.Unlock()
+	if a.addonPkg != nil && a.addonPkg.Release == rel {
+		return a.addonPkg, nil
+	}
+	ctx, cancel := context.WithTimeout(a.ctx, 5*time.Minute)
+	defer cancel()
+	pkg, err := addon.Download(ctx, addonHTTP, rel)
+	if err != nil {
+		return nil, err
+	}
+	a.addonPkg = pkg
+	return pkg, nil
+}
+
+// setAddonStaged records the folders whose update waits for the game to close, with the version that waits.
+func (a *app) setAddonStaged(staged map[string]string) {
+	a.addonMu.Lock()
+	a.addonStaged = staged
+	a.addonMu.Unlock()
+	a.refreshUI()
+}
+
+// migrateAddonData copies, in each WoW Forever folder that has the renamed addon, the old addon's SavedVariables to
+// the new file name (addon.MigrateSavedVariables). Only while the game is closed, as the game writes them when it
+// quits.
+func (a *app) migrateAddonData(dirs []string) {
+	for _, dir := range dirs {
+		wrote, err := addon.MigrateSavedVariables(dir)
+		if err != nil {
+			a.logger.Warn("copy the guild addon's saved data to its new name", "dir", dir, "err", err)
+		}
+		if len(wrote) > 0 {
+			a.logger.Info("copied the guild addon's saved data to its new name", "dir", dir, "files", wrote)
+		}
+	}
+}
+
 // SetAddonAuto switches the guild addon's automatic updates on this computer.
 func (a *app) SetAddonAuto(on bool) {
 	if err := a.store.Update(func(s *store.State) { s.AddonAutoUpdateOff = !on }); err != nil {
 		a.logger.Error("save addon auto update", "err", err)
 	}
 	a.logger.Info("guild addon auto update", "on", on)
+	if !on {
+		a.setAddonStaged(nil)
+	}
 	a.refreshUI()
 	if on {
 		go a.autoUpdateAddon()
@@ -283,6 +369,7 @@ func (a *app) addonState(installDir string) ui.Addon {
 	}
 	a.addonMu.Lock()
 	s.Busy = a.addonBusy[installDir]
+	s.Staged = a.addonStaged[installDir]
 	if key := a.addonErr[installDir]; key != "" {
 		s.Err = a.t(key)
 	}
@@ -292,18 +379,20 @@ func (a *app) addonState(installDir string) ui.Addon {
 
 // InstallAddon installs or updates the guild addon in a WoW Forever folder, keeping the replaced version as a
 // backup in Interface/ChronicleSidekick-Backup.
-func (a *app) InstallAddon(installDir string) { a.installAddon(installDir, false) }
+func (a *app) InstallAddon(installDir string) { _ = a.installAddon(installDir, nil, false) }
 
-// installAddon is InstallAddon; auto marks an update Sidekick started by itself, whose failure shows in the window
-// and the log but pops up no notification (it would every few hours while the cause lasts).
-func (a *app) installAddon(installDir string, auto bool) {
+// installAddon installs pkg in a WoW Forever folder; a nil pkg is the newest release, fetched when not known yet.
+// auto marks an update Sidekick started by itself: its failure shows in the window and the log but pops up no
+// notification (it would every few hours while the cause lasts), and with the game running not even in the window,
+// as autoUpdateAddon tries again once the game has closed.
+func (a *app) installAddon(installDir string, pkg *addon.Package, auto bool) error {
 	a.addonMu.Lock()
 	if a.addonBusy == nil {
 		a.addonBusy, a.addonErr = map[string]bool{}, map[string]string{}
 	}
 	if a.addonBusy[installDir] {
 		a.addonMu.Unlock()
-		return
+		return errors.New("an install in this folder is under way")
 	}
 	a.addonBusy[installDir] = true
 	delete(a.addonErr, installDir)
@@ -311,36 +400,58 @@ func (a *app) installAddon(installDir string, auto bool) {
 	a.addonMu.Unlock()
 	a.refreshUI()
 
+	running := a.gameIsRunning()
 	var err error
-	if rel.ZipURL == "" {
-		cctx, cancel := context.WithTimeout(a.ctx, time.Minute)
-		rel, err = addon.Latest(cctx, addonHTTP)
-		cancel()
+	if pkg == nil {
+		if rel.ZipURL == "" {
+			cctx, cancel := context.WithTimeout(a.ctx, time.Minute)
+			rel, err = addon.Latest(cctx, addonHTTP)
+			cancel()
+		}
+		if err == nil {
+			pkg, err = a.addonPackage(rel)
+		}
 	}
+	reload := false
 	if err == nil {
-		err = addon.Install(a.ctx, addonHTTP, installDir, rel)
+		reload = pkg.Reloadable(installDir)
+		err = pkg.Install(installDir)
 	}
 
 	a.addonMu.Lock()
 	delete(a.addonBusy, installDir)
-	if err != nil {
+	switch {
+	case err == nil:
+		a.addonRelease = pkg.Release
+		delete(a.addonStaged, installDir)
+	case !auto || !running:
 		a.addonErr[installDir] = addonErrKey(err)
-	} else {
-		a.addonRelease = rel
 	}
 	a.addonMu.Unlock()
 	if err != nil {
-		a.logger.Error("install guild addon", "dir", installDir, "auto", auto, "err", err)
+		a.logger.Error("install guild addon", "dir", installDir, "auto", auto, "game_running", running, "err", err)
 		if !auto {
 			a.notify("CR Sidekick", a.t("dialog.addonFailed", a.t(addonErrKey(err))))
 		}
-	} else {
-		a.logger.Info("installed guild addon", "dir", installDir, "version", rel.Version)
-		a.notify("CR Sidekick", a.t("dialog.addonDone", rel.Version, installDir))
-		// The install replaced the addon folder; write LootSync.lua into the new one.
-		a.SyncGuild()
+		a.refreshUI()
+		return err
 	}
+	a.logger.Info("installed guild addon", "dir", installDir, "version", pkg.Release.Version, "game_running", running,
+		"reload", running && reload)
+	done := "dialog.addonDoneNext"
+	switch {
+	case running && reload:
+		done = "dialog.addonDone"
+	case running:
+		done = "dialog.addonDoneRestart"
+	default:
+		a.migrateAddonData([]string{installDir})
+	}
+	a.notify("CR Sidekick", a.t(done, pkg.Release.Version, installDir))
+	// The install replaced the addon folder; write LootSync.lua into the new one.
+	a.SyncGuild()
 	a.refreshUI()
+	return nil
 }
 
 func addonErrKey(err error) string {

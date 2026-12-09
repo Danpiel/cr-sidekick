@@ -102,6 +102,8 @@ func (a *app) buildState() ui.State {
 	}
 	a.mu.Unlock()
 	s.StartAtLogin = autostart.Enabled()
+	s.SelfUpdate = !nativeUpdaterAvailable()
+	s.AutoUpdate = !st.AppAutoUpdateOff
 	s.AutoUpload = !st.AutoUploadOff
 	if s.Chronicle.Target == ui.TargetForeverLogs {
 		a.foreverLogsState(l, st, &s.Chronicle)
@@ -228,7 +230,20 @@ func (a *app) InstallUpdate() {
 		checkNativeUpdater()
 		return
 	}
-	a.installUpdate(a.ctx, false)
+	a.installUpdate(a.ctx, false, false)
+}
+
+// SetAutoUpdate switches Sidekick's automatic updates on this computer; on, a newer version already found is
+// installed right away.
+func (a *app) SetAutoUpdate(on bool) {
+	if err := a.store.Update(func(s *store.State) { s.AppAutoUpdateOff = !on }); err != nil {
+		a.logger.Error("save automatic update", "err", err)
+	}
+	a.logger.Info("automatic Sidekick update", "on", on)
+	a.refreshUI()
+	if on {
+		go a.autoInstallUpdate()
+	}
 }
 
 func (a *app) OpenDiagnostics() {

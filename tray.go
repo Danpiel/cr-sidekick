@@ -77,6 +77,12 @@ type app struct {
 	pairMsg       string             // last pairing outcome, shown until the next attempt
 	launching     bool               // a Launch game request is waiting for the game to appear
 
+	// updateDeferred is set when an automatic update waited for an upload or another job to finish; onStatus tries
+	// again once the engine is quiet.
+	updateDeferred bool
+	// updateFailed is the version whose automatic install failed and was reported, so the notice shows once.
+	updateFailed string
+
 	// flogs is the sign-in to Forever Logs; flogsPairing is set while its browser sign-in runs.
 	flogs        *flogs.Session
 	flogsPairing bool
@@ -91,14 +97,19 @@ type app struct {
 	// loot is the guild sync with the Chain Reaction site, separate from Chronicle.
 	loot *crloot.Service
 
-	// The guild addon: its newest release, and installs in flight or failed by Forever folder.
+	// The guild addon: its newest release, and installs in flight, failed or waiting for the game to close (with the
+	// version that waits) by Forever folder.
 	addonMu       sync.Mutex
 	addonRelease  addon.Release
 	addonChecking bool
 	addonBusy     map[string]bool
 	addonErr      map[string]string
+	addonStaged   map[string]string
 	// addonAutoMu keeps one automatic update pass at a time.
 	addonAutoMu sync.Mutex
+	// addonPkg is the newest release downloaded and checked, kept until it is installed everywhere.
+	addonPkgMu sync.Mutex
+	addonPkg   *addon.Package
 
 	// stopOnce logs why Sidekick quits, once: the first reason given is the real one.
 	stopOnce sync.Once
@@ -393,14 +404,22 @@ func reconcileConfig(st *store.Store, response sidekick.UpdateResponse) (bool, e
 	return true, nil
 }
 
-// checkUpdate checks at launch and then once a day. Later checks are
-// conditional GETs, so an unchanged release list costs one tiny request.
+// updateCheckEvery is how often Sidekick looks for a newer version of itself after the check at launch. Later checks
+// are conditional GETs, so an unchanged release list costs one tiny request that GitHub does not count against its
+// rate limit.
+const updateCheckEvery = 4 * time.Hour
+
+// updateMarker, in the data folder, carries an installed update across the restart: the new process tells what was
+// installed (announceUpdate).
+const updateMarker = "update-installed.json"
+
+// checkUpdate checks at launch and then every updateCheckEvery.
 func (a *app) checkUpdate(ctx context.Context) {
 	if nativeUpdaterAvailable() {
 		return
 	}
 	checker := &update.Checker{Client: http.DefaultClient, URL: update.DefaultURL}
-	t := time.NewTicker(24 * time.Hour)
+	t := time.NewTicker(updateCheckEvery)
 	defer t.Stop()
 	for {
 		a.checkUpdateOnce(ctx, checker)
@@ -426,6 +445,7 @@ func (a *app) checkUpdateOnce(ctx context.Context, checker *update.Checker) {
 	a.updateVersion = rel.Version
 	a.mu.Unlock()
 	a.render()
+	a.autoInstallUpdate()
 }
 
 func (a *app) updateURL() string {
@@ -434,7 +454,59 @@ func (a *app) updateURL() string {
 	return a.updateLink
 }
 
-func (a *app) installUpdate(ctx context.Context, force bool) {
+// autoUpdate is what an automatic Sidekick update does now.
+type autoUpdate int
+
+const (
+	autoUpdateSkip    autoUpdate = iota // nothing newer, a build that cannot replace itself, or the switch is off
+	autoUpdateWait                      // Sidekick is busy; try again when it is quiet
+	autoUpdateInstall                   // install and restart now
+)
+
+// decideAutoUpdate decides the automatic update from the running version to latest. A development build never
+// replaces itself, and on macOS Sparkle updates the app. A restart would cut short an upload, an addon install, a
+// sign-in or a game launch, so with one under way (busy) it waits.
+func decideAutoUpdate(current, latest string, off, native, busy bool) autoUpdate {
+	switch {
+	case off || native || current == "" || current == "dev" || !update.Newer(current, latest):
+		return autoUpdateSkip
+	case busy:
+		return autoUpdateWait
+	}
+	return autoUpdateInstall
+}
+
+// engineBusy reports whether the engine is finishing or uploading a log, which a restart would interrupt.
+func engineBusy(s engine.State) bool {
+	return s == engine.StateFinalizing || s == engine.StateUploading
+}
+
+// autoInstallUpdate installs the newer version checkUpdate found and restarts into it, unless the switch is off.
+// While Sidekick is busy it waits: onStatus calls it again once the engine is quiet, and the next check does anyway.
+func (a *app) autoInstallUpdate() {
+	if a.stateDebug {
+		return
+	}
+	a.addonMu.Lock()
+	busy := len(a.addonBusy) > 0
+	a.addonMu.Unlock()
+	off := a.store.Get().AppAutoUpdateOff
+	a.mu.Lock()
+	latest := a.updateVersion
+	busy = busy || a.updating || a.pairing || a.flogsPairing || a.launching || engineBusy(a.status.State)
+	decision := decideAutoUpdate(version, latest, off, nativeUpdaterAvailable(), busy)
+	a.updateDeferred = decision == autoUpdateWait
+	a.mu.Unlock()
+	if decision != autoUpdateInstall {
+		return
+	}
+	a.logger.Info("installing the Sidekick update by itself", "from", version, "to", latest)
+	a.installUpdate(a.ctx, false, true)
+}
+
+// installUpdate installs the newest signed release and restarts into it. auto marks an update Sidekick started by
+// itself: a failure is told once per version and opens no browser, and the Update button stays for another try.
+func (a *app) installUpdate(ctx context.Context, force, auto bool) {
 	a.mu.Lock()
 	if a.updating {
 		a.mu.Unlock()
@@ -445,25 +517,90 @@ func (a *app) installUpdate(ctx context.Context, force bool) {
 	a.render()
 
 	installer, err := update.NewInstaller()
+	installed := ""
 	if err == nil {
-		_, err = installer.InstallLatest(ctx, version, force)
+		installed, err = installer.InstallLatest(ctx, version, force)
 	}
 	if err == nil {
+		a.writeUpdateMarker(installed)
 		err = restartSidekick()
 	}
 	if err != nil {
-		a.logger.Warn("install update", "err", err)
-		a.notify("CR Sidekick", "The update could not be installed. Open the release page to update manually.")
+		a.logger.Warn("install update", "auto", auto, "err", err)
 		a.mu.Lock()
 		a.updating = false
+		failed := a.updateVersion
+		tell := !auto || a.updateFailed != failed
+		if auto {
+			a.updateFailed = failed
+		}
 		a.mu.Unlock()
 		a.render()
-		if page := a.updateURL(); page != "" {
-			openURL(page)
+		switch {
+		case !auto:
+			a.notify("CR Sidekick", "The update could not be installed. Open the release page to update manually.")
+			if page := a.updateURL(); page != "" {
+				openURL(page)
+			}
+		case tell:
+			notify("CR Sidekick", a.t("dialog.updateFailed", failed))
 		}
 		return
 	}
 	a.stop("update installed, restarting")
+}
+
+// updateNote is the content of updateMarker.
+type updateNote struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+}
+
+// writeUpdateMarker records that version to is installed, for the restarted Sidekick to tell.
+func (a *app) writeUpdateMarker(to string) {
+	if err := writeUpdateNote(a.dataDir, updateNote{From: version, To: to}); err != nil {
+		a.logger.Warn("record the installed update", "err", err)
+	}
+}
+
+func writeUpdateNote(dir string, note updateNote) error {
+	if dir == "" || note.To == "" {
+		return nil
+	}
+	body, err := json.Marshal(note)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, updateMarker), body, 0o600)
+}
+
+// takeUpdateNote reads and removes the marker in dir; ok is false when there is none, or when it names another
+// version than current (the restart did not land on it).
+func takeUpdateNote(dir, current string) (updateNote, bool) {
+	if dir == "" {
+		return updateNote{}, false
+	}
+	path := filepath.Join(dir, updateMarker)
+	body, err := os.ReadFile(path)
+	if err != nil {
+		return updateNote{}, false
+	}
+	_ = os.Remove(path)
+	var note updateNote
+	if json.Unmarshal(body, &note) != nil || note.To != current {
+		return updateNote{}, false
+	}
+	return note, true
+}
+
+// announceUpdate tells, once, which version an update installed, when this is that version.
+func (a *app) announceUpdate() {
+	note, ok := takeUpdateNote(a.dataDir, version)
+	if !ok {
+		return
+	}
+	a.logger.Info("Sidekick updated", "from", note.From, "to", note.To)
+	notify("CR Sidekick", a.t("dialog.updated", note.To))
 }
 
 func (a *app) setLogFormat(install wowdir.Install, format logformat.LogFormat) error {
@@ -597,11 +734,15 @@ func (a *app) onStatus(s engine.Status) {
 	a.mu.Lock()
 	was, first := gameRunning(a.status.State), !a.statusSeen
 	a.status, a.statusSeen = s, true
+	retryUpdate := a.updateDeferred && !engineBusy(s.State)
 	a.mu.Unlock()
-	// The guild addon updates itself while no game runs: at launch once the engine has looked, and when the game
-	// closes.
+	// The guild addon's automatic update runs at launch once the engine has looked for the game, and when the game
+	// closes: it installs what waited for the game to close, and copies the old addon's saved data to its new name.
 	if (first || was) && !gameRunning(s.State) {
 		go a.autoUpdateAddon()
+	}
+	if retryUpdate {
+		go a.autoInstallUpdate() // an automatic update waited for the upload to end
 	}
 	a.render()
 }
@@ -682,8 +823,10 @@ func ensureStartAtLoginDefault(st *store.Store, newState bool, executable func()
 	})
 }
 
-// startup refreshes the login entry and, on an interactive launch, opens the settings window.
+// startup tells about an update that just restarted Sidekick, refreshes the login entry and, on an interactive
+// launch, opens the settings window.
 func (a *app) startup(ctx context.Context) {
+	a.announceUpdate()
 	if autostart.Enabled() {
 		executable, err := os.Executable()
 		if err == nil {

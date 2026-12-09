@@ -1,6 +1,6 @@
 # Sidekick events artifact, version 1
 
-CR Sidekick may attach collection data from ChronicleCompanionForever to a
+CR Sidekick may attach collection data from Chain Reaction Companion (ChronicleCompanionForever before its rename) to a
 WoW Forever combat-log upload. This artifact is distinct from the Wrath
 `sidekick_storage` artifact.
 
@@ -34,8 +34,12 @@ For a WoW Forever installation rooted at `<forever_root>`, Sidekick checks every
 account directory at:
 
 ```text
-<forever_root>/WTF/Account/<account>/SavedVariables/ChronicleCompanionForever.lua
+<forever_root>/WTF/Account/<account>/SavedVariables/ChainReactionCompanion.lua
 ```
+
+The game names the file after the addon's folder: before the addon's rename it is `ChronicleCompanionForever.lua`.
+Per account Sidekick takes the file of the installed addon folder (`Interface/AddOns/ChainReactionCompanion`, else
+`ChronicleCompanionForever`), and the other name's when that file is missing. `source` names the file taken.
 
 The file must contain exactly one assignment to the global
 `ChronicleCompanionForeverDB`. Sidekick ignores missing files. It rejects
@@ -80,7 +84,7 @@ The version 1 envelope is:
   "sources": [
     {
       "account": "ACCOUNT_DIR_NAME",
-      "source": "WTF/Account/ACCOUNT_DIR_NAME/SavedVariables/ChronicleCompanionForever.lua",
+      "source": "WTF/Account/ACCOUNT_DIR_NAME/SavedVariables/ChainReactionCompanion.lua",
       "collections_lua": "{ ... exact validated Lua table expression ... }"
     }
   ]

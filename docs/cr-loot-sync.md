@@ -1,14 +1,15 @@
 # Chain Reaction loot sync (v1)
 
 Sidekick carries raid loot between the guild site **https://cr.danpiel.net** and the WoW Forever addon
-**Chain Reaction Companion** (its loot module, `/cr` in game, `/crl` too; the addon's folder and SavedVariables keep
-the name `ChronicleCompanionForever`). The guild distributes loot by
+**Chain Reaction Companion** (its loot module, `/cr` in game, `/crl` too; its folder is `ChainReactionCompanion`,
+`ChronicleCompanionForever` before the rename, and its SavedVariables global kept the name
+`ChronicleCompanionForeverDB`). The guild distributes loot by
 **SR > MS+1 > OS**: soft reserves first, then main-spec rolls where each main-spec win adds +1 for the rest
 of the raid and the fewest +1 win, then off-spec rolls.
 
 ```
-cr.danpiel.net ──GET /api/loot/sync──▶ Sidekick ──writes──▶ Interface/AddOns/ChronicleCompanionForever/LootSync.lua
-               ◀─POST /api/loot/awards─ Sidekick ◀─reads── WTF/Account/*/SavedVariables/ChronicleCompanionForever.lua
+cr.danpiel.net ──GET /api/loot/sync──▶ Sidekick ──writes──▶ Interface/AddOns/ChainReactionCompanion/LootSync.lua
+               ◀─POST /api/loot/awards─ Sidekick ◀─reads── WTF/Account/*/SavedVariables/ChainReactionCompanion.lua
                ◀─POST /api/loot/raids──
                ◀─POST /api/loot/signups─
 ```
@@ -204,10 +205,11 @@ Bearer, officer. JSON body, at most 50 signups:
 
 ## Files in the game folder
 
-### `Interface/AddOns/ChronicleCompanionForever/LootSync.lua` (Sidekick writes)
+### `Interface/AddOns/ChainReactionCompanion/LootSync.lua` (Sidekick writes)
 
 The addon ships this file as a stub (a comment only) so it is in the TOC. Sidekick overwrites it, in every
-configured Forever folder that has the `ChronicleCompanionForever` addon folder, with the sync answer as one
+configured Forever folder that has the addon's folder (`ChainReactionCompanion`, or `ChronicleCompanionForever`
+while the old version is installed; the new name wins when both are there), with the sync answer as one
 Lua assignment:
 
 ```lua
@@ -242,7 +244,13 @@ ChronicleLootSync = {
 - An empty `raids` is still written (`raids = {}`): the addon then shows that there is nothing to reserve.
 - LF line endings, no BOM.
 
-### `WTF/Account/<account>/SavedVariables/ChronicleCompanionForever.lua` (the addon writes)
+### `WTF/Account/<account>/SavedVariables/ChainReactionCompanion.lua` (the addon writes)
+
+The game names the file after the addon's folder, so the old version writes `ChronicleCompanionForever.lua`. Sidekick
+reads, per account, the file of the installed folder (the new name first), else the other name's. While the game is
+closed and the renamed addon is installed, Sidekick copies `ChronicleCompanionForever.lua` and `.lua.bak` to
+`ChainReactionCompanion.lua` and `.lua.bak` in every account that has no `ChainReactionCompanion.lua` yet, so the
+renamed addon starts with the data the old one saved; the global inside is the same.
 
 The addon keeps its award log in `ChronicleCompanionForeverDB.loot`, outside `collections`:
 

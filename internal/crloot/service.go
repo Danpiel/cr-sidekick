@@ -1,5 +1,6 @@
 // Package crloot carries Chain Reaction guild data between the guild site
-// (cr.danpiel.net) and the ChronicleCompanionForever addon: the site's
+// (cr.danpiel.net) and the Chain Reaction Companion addon (its folder is
+// ChainReactionCompanion, ChronicleCompanionForever before the rename): the site's
 // reserves and upcoming events go into the addon's LootSync.lua, and the loot
 // awards, roster changes, guild bank and guild calendar the addon saves go
 // back to the site. It has its own sign-in, separate from Chronicle's. The

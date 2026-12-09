@@ -1,7 +1,7 @@
 # Chain Reaction guild sync
 
 Sidekick is the bridge between the guild site [cr.danpiel.net](https://cr.danpiel.net) and the WoW Forever addon
-Chain Reaction Companion (`/cr`; folder and SavedVariables `ChronicleCompanionForever`). The addon cannot do HTTP, so Sidekick carries data both ways through files:
+Chain Reaction Companion (`/cr`; folder `ChainReactionCompanion`, `ChronicleCompanionForever` before the rename; SavedVariables global `ChronicleCompanionForeverDB`). The addon cannot do HTTP, so Sidekick carries data both ways through files:
 
 ```
 site ──GET /api/loot/sync──▶ Sidekick ──LootSync.lua──▶ addon (raids, upcoming events, features)

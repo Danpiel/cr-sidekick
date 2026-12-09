@@ -47,42 +47,53 @@ func makeZip(t *testing.T, entries ...zipEntry) []byte {
 }
 
 func toc(version string) string {
-	return "## Interface: 16001\n## Title: Chronicle Companion Forever\n## Version: " + version + "\n\nChronicleCompanionForever.lua\n"
+	return "## Interface: 16001\n## Title: Chain Reaction Companion\n## Version: " + version + "\n\nChainReactionCompanion.lua\n"
 }
 
-func releaseZip(t *testing.T, version string) []byte {
+// folderZip is a release zip whose top folder is folder, with the files of releaseZip.
+func folderZip(t *testing.T, folder, version string) []byte {
 	return makeZip(t,
-		zipEntry{name: Folder + "/"},
-		zipEntry{name: Folder + "/" + Folder + ".toc", body: toc(version)},
-		zipEntry{name: Folder + "/ChronicleCompanionForever.lua", body: "-- " + version + "\n"},
-		zipEntry{name: Folder + "/Media/icon.tga", body: "tga"},
+		zipEntry{name: folder + "/"},
+		zipEntry{name: folder + "/" + folder + ".toc", body: toc(version)},
+		zipEntry{name: folder + "/ChainReactionCompanion.lua", body: "-- " + version + "\n"},
+		zipEntry{name: folder + "/Media/icon.tga", body: "tga"},
 	)
 }
 
+func releaseZip(t *testing.T, version string) []byte { return folderZip(t, Folder, version) }
+
 // fakeGitHub serves the latest release and its zip.
 type fakeGitHub struct {
-	srv *httptest.Server
-	mu  sync.Mutex
-	tag string
-	zip []byte
-	big int // a body of this many bytes instead of the zip, without Content-Length
+	srv  *httptest.Server
+	mu   sync.Mutex
+	repo string // the repository that answers; any other is 404
+	tag  string
+	zip  []byte
+	big  int // a body of this many bytes instead of the zip, without Content-Length
 }
 
 func newFakeGitHub(t *testing.T) *fakeGitHub {
-	g := &fakeGitHub{tag: "v1.2.0"}
+	g := &fakeGitHub{repo: Repo, tag: "v1.2.0"}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /repos/Danpiel/ChronicleCompanionForever/releases/latest", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /repos/{owner}/{name}/releases/latest", func(w http.ResponseWriter, r *http.Request) {
 		require.Equal(t, "application/vnd.github+json", r.Header.Get("Accept"))
 		require.NotEmpty(t, r.Header.Get("User-Agent"))
 		g.mu.Lock()
 		defer g.mu.Unlock()
+		repo := r.PathValue("owner") + "/" + r.PathValue("name")
+		if repo != g.repo {
+			http.NotFound(w, r)
+			return
+		}
 		base := "http://" + r.Host
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"tag_name": g.tag,
-			"html_url": "https://github.com/" + Repo + "/releases/tag/" + g.tag,
+			"html_url": "https://github.com/" + repo + "/releases/tag/" + g.tag,
 			"assets": []map[string]any{
 				{"name": "release.json", "browser_download_url": base + "/download/release.json"},
-				{"name": "ChronicleCompanionForever-" + g.tag + "-forever.zip", "browser_download_url": base + "/download/addon.zip"},
+				{"name": "Other-" + g.tag + ".zip", "browser_download_url": base + "/download/other.zip"},
+				{"name": OldFolder + "-" + g.tag + "-forever.zip", "browser_download_url": base + "/download/old.zip"},
+				{"name": Folder + "-" + g.tag + "-forever.zip", "browser_download_url": base + "/download/addon.zip"},
 			},
 		})
 	})
@@ -125,12 +136,18 @@ func wowInstall(t *testing.T, version string) string {
 	dir := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(dir, "Interface", "AddOns", "OtherAddon"), 0o755))
 	if version != "" {
-		addon := Dir(dir)
-		require.NoError(t, os.MkdirAll(addon, 0o755))
-		require.NoError(t, os.WriteFile(filepath.Join(addon, Folder+".toc"), []byte(toc(version)), 0o644))
-		require.NoError(t, os.WriteFile(filepath.Join(addon, "LootSync.lua"), []byte("-- written by Sidekick\n"), 0o644))
+		putAddon(t, dir, Folder, version)
 	}
 	return dir
+}
+
+// putAddon puts a version of the addon in the WoW folder dir under the folder name folder.
+func putAddon(t *testing.T, dir, folder, version string) {
+	t.Helper()
+	addon := FolderDir(dir, folder)
+	require.NoError(t, os.MkdirAll(addon, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(addon, folder+".toc"), []byte(toc(version)), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(addon, "LootSync.lua"), []byte("-- written by Sidekick\n"), 0o644))
 }
 
 func listDir(t *testing.T, dir string) []string {
@@ -152,11 +169,26 @@ func TestLatest(t *testing.T) {
 	require.Equal(t, Release{
 		Version: "1.2.0",
 		ZipURL:  g.srv.URL + "/download/addon.zip",
-		PageURL: "https://github.com/Danpiel/ChronicleCompanionForever/releases/tag/v1.2.0",
-	}, rel)
+		PageURL: "https://github.com/Danpiel/ChainReactionCompanion/releases/tag/v1.2.0",
+	}, rel, "the zip under the current name, of several")
+
+	// Before the repository is renamed, the new name is 404 and the old one answers.
+	g.set(func(g *fakeGitHub) { g.repo = OldRepo })
+	rel = g.latest(t)
+	require.Equal(t, "https://github.com/Danpiel/ChronicleCompanionForever/releases/tag/v1.2.0", rel.PageURL)
 
 	_, err := LatestFrom(context.Background(), g.srv.Client(), g.srv.URL+"/missing")
 	require.ErrorContains(t, err, "GitHub answered 404")
+
+	// A release from before the rename has its zip under the old name only.
+	oldZip := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"tag_name":"v1.8.0","assets":[{"name":"Other.zip","browser_download_url":"other"},` +
+			`{"name":"ChronicleCompanionForever.zip","browser_download_url":"old"}]}`))
+	}))
+	defer oldZip.Close()
+	rel, err = LatestFrom(context.Background(), oldZip.Client(), oldZip.URL)
+	require.NoError(t, err)
+	require.Equal(t, "old", rel.ZipURL)
 
 	noZip := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"tag_name":"v2","assets":[{"name":"release.json","browser_download_url":"x"}]}`))
@@ -174,7 +206,20 @@ func TestFind(t *testing.T) {
 	dir := wowInstall(t, "1.1.0")
 	got, ok := Find(dir)
 	require.True(t, ok)
-	require.Equal(t, Installed{Version: "1.1.0", Dir: Dir(dir)}, got)
+	require.Equal(t, Installed{Version: "1.1.0", Dir: Dir(dir), Folder: Folder}, got)
+	require.Equal(t, Folder, InstalledFolder(dir))
+
+	// Under the old name; with both, the current name is the one reported.
+	old := wowInstall(t, "")
+	putAddon(t, old, OldFolder, "1.0.0")
+	got, ok = Find(old)
+	require.True(t, ok)
+	require.Equal(t, Installed{Version: "1.0.0", Dir: FolderDir(old, OldFolder), Folder: OldFolder}, got)
+	require.Equal(t, OldFolder, InstalledFolder(old))
+	putAddon(t, old, Folder, "1.9.0")
+	got, _ = Find(old)
+	require.Equal(t, Installed{Version: "1.9.0", Dir: Dir(old), Folder: Folder}, got)
+	require.Equal(t, "", InstalledFolder(wowInstall(t, "")))
 
 	// A byte order mark and CRLF line ends, as some editors save a .toc.
 	require.NoError(t, os.WriteFile(filepath.Join(Dir(dir), Folder+".toc"), []byte("\xef\xbb\xbf## Title: x\r\n##  version :  2.0.1 \r\n"), 0o644))
@@ -199,7 +244,7 @@ func TestInstallFreshAndUpdate(t *testing.T) {
 	got, ok := Find(dir)
 	require.True(t, ok)
 	require.Equal(t, "1.2.0", got.Version)
-	require.Equal(t, []string{"ChronicleCompanionForever.lua", Folder + ".toc", "Media"}, listDir(t, Dir(dir)))
+	require.Equal(t, []string{"ChainReactionCompanion.lua", Folder + ".toc", "Media"}, listDir(t, Dir(dir)))
 	require.Equal(t, []string{"AddOns"}, listDir(t, filepath.Join(dir, "Interface")), "no temporary folder or backup left")
 
 	// Updates: the old version moves out of AddOns; three backups are kept.
@@ -333,16 +378,18 @@ func TestInstallKeepsOldVersionWhenTheDownloadFails(t *testing.T) {
 func TestBackupPathAndPrune(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	p := backupPath(dir, "1.2.0-beta/1", 100)
+	p := backupPath(dir, Folder, "1.2.0-beta/1", 100)
 	require.Equal(t, filepath.Join(dir, Folder+"-1.2.0_beta_1-100"), p)
 	require.NoError(t, os.Mkdir(p, 0o755))
-	require.Equal(t, filepath.Join(dir, Folder+"-1.2.0_beta_1-101"), backupPath(dir, "1.2.0-beta/1", 100), "never overwrites")
-	require.Equal(t, filepath.Join(dir, Folder+"-unknown-101"), backupPath(dir, "", 5), "after the newest backup, even with a clock behind")
+	require.Equal(t, filepath.Join(dir, Folder+"-1.2.0_beta_1-101"), backupPath(dir, Folder, "1.2.0-beta/1", 100), "never overwrites")
+	require.Equal(t, filepath.Join(dir, Folder+"-unknown-101"), backupPath(dir, Folder, "", 5), "after the newest backup, even with a clock behind")
+	require.Equal(t, filepath.Join(dir, OldFolder+"-1.8.0-101"), backupPath(dir, OldFolder, "1.8.0", 5), "the old name's backups in the same order")
 
-	for _, name := range []string{Folder + "-1.0-200", Folder + "-1.1-300", Folder + "-0.9-50", "Unrelated-1", Folder + "-x-notanumber"} {
+	// Backups under both names count against KeepBackups.
+	for _, name := range []string{Folder + "-1.0-200", Folder + "-1.1-300", Folder + "-0.9-50", OldFolder + "-0.8-250", "Unrelated-1", Folder + "-x-notanumber"} {
 		require.NoError(t, os.Mkdir(filepath.Join(dir, name), 0o755))
 	}
 	pruneBackups(dir)
-	require.Equal(t, []string{Folder + "-1.0-200", Folder + "-1.1-300", Folder + "-1.2.0_beta_1-100", Folder + "-x-notanumber", "Unrelated-1"},
+	require.Equal(t, []string{Folder + "-1.0-200", Folder + "-1.1-300", Folder + "-x-notanumber", OldFolder + "-0.8-250", "Unrelated-1"},
 		listDir(t, dir))
 }

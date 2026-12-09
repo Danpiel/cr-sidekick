@@ -35,3 +35,24 @@ func TestAddonUpdatesForTakesOnlyOlderInstalls(t *testing.T) {
 	require.Equal(t, []string{old}, got)
 	require.Empty(t, addonUpdatesFor([]string{old}, addon.Release{Version: "1.6.0"}))
 }
+
+// The addon under its old name, ChronicleCompanionForever, is updated like one under the new name; a development copy
+// under either name keeps the folder out.
+func TestAddonUpdatesForTakesTheOldName(t *testing.T) {
+	root := t.TempDir()
+	install := func(name, folder, version string, git bool) string {
+		dir := filepath.Join(root, name)
+		path := addon.FolderDir(dir, folder)
+		require.NoError(t, os.MkdirAll(path, 0o755))
+		toc := "## Interface: 16001\n## Version: " + version + "\n"
+		require.NoError(t, os.WriteFile(filepath.Join(path, folder+".toc"), []byte(toc), 0o644))
+		if git {
+			require.NoError(t, os.MkdirAll(filepath.Join(path, ".git"), 0o755))
+		}
+		return dir
+	}
+	old := install("old", addon.OldFolder, "1.8.0", false)
+	mixed := install("mixed", addon.Folder, "1.8.5", false)
+	install("mixed", addon.OldFolder, "1.0.0", true)
+	require.Equal(t, []string{old}, addonUpdatesFor([]string{old, mixed}, addon.Release{Version: "1.9.0"}))
+}

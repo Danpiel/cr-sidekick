@@ -12,10 +12,13 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/Danpiel/cr-sidekick/internal/addon"
 )
 
-// AddonFolder is the WoW Forever addon that carries the loot module.
-const AddonFolder = "ChronicleCompanionForever"
+// AddonFolder is the WoW Forever addon that carries the loot module, Chain Reaction Companion. Before the rename
+// its folder was ChronicleCompanionForever; LootSyncPath writes into whichever is installed.
+const AddonFolder = addon.Folder
 
 // LootSyncFile is the addon file Sidekick rewrites with the site's reserves.
 const LootSyncFile = "LootSync.lua"
@@ -418,9 +421,14 @@ func commentText(s string) string {
 	}, s)
 }
 
-// LootSyncPath is where an install's addon reads the site's reserves.
+// LootSyncPath is where an install's addon reads the site's reserves: in the addon folder the install has, under
+// the current name first, else the old one (addon.InstalledFolder); under the current name when it has neither.
 func LootSyncPath(installDir string) string {
-	return filepath.Join(installDir, "Interface", "AddOns", AddonFolder, LootSyncFile)
+	folder := addon.InstalledFolder(installDir)
+	if folder == "" {
+		folder = AddonFolder
+	}
+	return filepath.Join(installDir, "Interface", "AddOns", folder, LootSyncFile)
 }
 
 // WriteLootSync replaces the install's LootSync.lua with content when the

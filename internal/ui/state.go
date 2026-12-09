@@ -25,6 +25,8 @@ type State struct {
 	UpdateVersion string // a newer release, "" when up to date
 	Updating      bool
 	StartAtLogin  bool
+	SelfUpdate    bool // Sidekick installs its own updates (not on macOS, where Sparkle does); shows AutoUpdate's switch
+	AutoUpdate    bool // a newer version is installed by itself and Sidekick restarts
 
 	Chronicle  Chronicle
 	Engine     Engine
@@ -118,6 +120,7 @@ type Addon struct {
 	Version   string
 	Dev       bool // a development copy (link or git checkout): never replaced
 	Busy      bool
+	Staged    string // a newer version waits for the game to close, as the game needs a restart to load it
 	Err       string
 }
 
@@ -144,7 +147,7 @@ type Guild struct {
 	Features      []Feature
 	AddonLatest   string // the newest addon release, "" while unknown
 	AddonChecking bool
-	AddonAuto     bool // a newer release is installed by itself while the game is closed
+	AddonAuto     bool // a newer release is installed by itself as soon as it is out
 }
 
 // Feature is one thing the bridge carries, with its switch and what it moved last.
@@ -161,6 +164,7 @@ type Feature struct {
 type Actions interface {
 	SetLanguage(lang string)
 	SetStartAtLogin(on bool)
+	SetAutoUpdate(on bool)
 	InstallUpdate()
 	OpenDiagnostics()
 	OpenURL(url string)
@@ -194,6 +198,7 @@ type NoActions struct{}
 
 func (NoActions) SetLanguage(string)       {}
 func (NoActions) SetStartAtLogin(bool)     {}
+func (NoActions) SetAutoUpdate(bool)       {}
 func (NoActions) InstallUpdate()           {}
 func (NoActions) OpenDiagnostics()         {}
 func (NoActions) OpenURL(string)           {}

@@ -174,7 +174,8 @@ For WoW Forever, Sidekick recognizes the `wowf` product in `.flavor.info`
 `https://forever.chronicleclassic.com`, and selects `v22-cleu`. This takes
 precedence over shared `.build.info` metadata for other installed clients.
 It watches `Logs/WoWCombatLog*.txt` and supports uploading on game exit. Sidekick
-selects the newest regular, non-symlink `ChronicleCompanionForever.lua` across
+selects the newest regular, non-symlink addon SavedVariables file (`ChainReactionCompanion.lua`, or
+`ChronicleCompanionForever.lua` before the addon's rename, per account the installed folder's name first) across
 accounts by effective freshness: a valid
 `ChronicleCompanionForeverDB.collections.last_updated` is a finite,
 non-negative integer Lua number interpreted as a Unix instant in seconds;

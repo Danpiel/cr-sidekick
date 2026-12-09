@@ -10,11 +10,16 @@ import (
 	"path/filepath"
 	"strconv"
 	"time"
+
+	"github.com/Danpiel/cr-sidekick/internal/addon"
 )
 
-// SavedVariablesFile is the addon's account-wide SavedVariables file.
-const SavedVariablesFile = "ChronicleCompanionForever.lua"
+// SavedVariablesFile is the addon's account-wide SavedVariables file, as the game names it after the addon's
+// folder. Before the rename it was ChronicleCompanionForever.lua; savedVariablesPaths reads whichever the installed
+// addon writes (addon.SavedVariablesFiles).
+const SavedVariablesFile = addon.Folder + ".lua"
 
+// dbGlobal is the addon's SavedVariables global; it kept its name through the rename.
 const dbGlobal = "ChronicleCompanionForeverDB"
 
 // Award is one loot award the addon recorded, as POST /api/loot/awards takes it.
@@ -121,22 +126,28 @@ type savedFile struct {
 	failed    string // the size/time whose read failure was logged
 }
 
-// savedVariablesPaths lists WTF/Account/*/SavedVariables/ChronicleCompanionForever.lua
-// of an install. ReadDir, not Glob: folder names may hold glob characters.
-// ok is false when the account folder exists but cannot be listed.
+// savedVariablesPaths lists the addon's SavedVariables file in each account of an install,
+// WTF/Account/*/SavedVariables/<name>: per account the first of addon.SavedVariablesFiles that exists, so the
+// installed addon's file (ChainReactionCompanion.lua, or ChronicleCompanionForever.lua while the old addon is
+// installed), else the other name's. ReadDir, not Glob: folder names may hold glob characters. ok is false when
+// the account folder exists but cannot be listed.
 func savedVariablesPaths(installDir string) (paths []string, ok bool) {
 	accountRoot := filepath.Join(installDir, "WTF", "Account")
 	entries, err := os.ReadDir(accountRoot)
 	if err != nil {
 		return nil, errors.Is(err, os.ErrNotExist)
 	}
+	names := addon.SavedVariablesFiles(installDir)
 	for _, entry := range entries {
 		if !entry.IsDir() {
 			continue
 		}
-		path := filepath.Join(accountRoot, entry.Name(), "SavedVariables", SavedVariablesFile)
-		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
-			paths = append(paths, path)
+		for _, name := range names {
+			path := filepath.Join(accountRoot, entry.Name(), "SavedVariables", name)
+			if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
+				paths = append(paths, path)
+				break
+			}
 		}
 	}
 	return paths, true

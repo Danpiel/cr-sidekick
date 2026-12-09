@@ -468,8 +468,6 @@ func (u *UI) addonCard(gtx C, s State) D {
 			func(gtx C) D { return u.para(gtx, i18n.T(L, "addon.text")) },
 			func(gtx C) D { return u.addonAutoRow(gtx, L, g.AddonAuto) },
 		}
-		// With automatic updates on, a newer release waits for the game to close.
-		waiting := g.AddonAuto && s.Game.Running
 		n := 0
 		for _, f := range s.Folders {
 			if !f.Forever {
@@ -477,7 +475,7 @@ func (u *UI) addonCard(gtx C, s State) D {
 			}
 			f := f
 			n++
-			body = append(body, hline, func(gtx C) D { return u.addonRow(gtx, L, f, g.AddonLatest, waiting) })
+			body = append(body, hline, func(gtx C) D { return u.addonRow(gtx, L, f, g.AddonLatest) })
 		}
 		if n == 0 {
 			body = append(body, func(gtx C) D { return u.text(gtx, 13, font.Normal, colWarn, i18n.T(L, "addon.noForever")) })
@@ -502,8 +500,8 @@ func (u *UI) addonAutoRow(gtx C, L string, on bool) D {
 	)
 }
 
-// addonRow is the addon in one Forever folder; waiting says a newer release is held back until the game closes.
-func (u *UI) addonRow(gtx C, L string, f Folder, latest string, waiting bool) D {
+// addonRow is the addon in one Forever folder, with the version that waits for the game to close, if any.
+func (u *UI) addonRow(gtx C, L string, f Folder, latest string) D {
 	a := f.Addon
 	id := "addon:" + f.Path
 	newer := a.Installed && latest != "" && addon.Newer(latest, a.Version)
@@ -535,10 +533,10 @@ func (u *UI) addonRow(gtx C, L string, f Folder, latest string, waiting bool) D 
 				func(gtx C) D { return u.line(gtx, 14, font.SemiBold, colText, folderTitle(f)) },
 				func(gtx C) D { return u.line(gtx, 12.5, font.Normal, stateCol, state) },
 				func(gtx C) D {
-					if !waiting || !newer || a.Dev || a.Busy {
+					if a.Staged == "" || a.Dev || a.Busy {
 						return D{}
 					}
-					return u.text(gtx, 12.5, font.Normal, colDim, i18n.T(L, "addon.waiting", latest))
+					return u.text(gtx, 12.5, font.Normal, colDim, i18n.T(L, "addon.waiting", a.Staged))
 				},
 				func(gtx C) D {
 					if a.Err == "" {
@@ -703,30 +701,35 @@ func (u *UI) settingsCard(gtx C, s State) D {
 		return u.chip(gtx, i18n.T(L, "app.upToDate"), colGood)
 	}
 	updateDesc := i18n.T(L, "app.updatesDesc", versionText(L, s.Version))
-	return u.card(gtx, func(gtx C) D {
-		return column(gtx, 14,
-			func(gtx C) D { return u.cardTitle(gtx, i18n.T(L, "app.settings"), nil) },
-			func(gtx C) D {
-				return u.settingRow(gtx, i18n.T(L, "app.language"), i18n.T(L, "app.languageDesc"), nil, func(gtx C) D {
-					return u.segmented(gtx, "app:lang", langs, i18n.Normalize(L), u.act.SetLanguage)
-				})
-			},
-			hline,
-			func(gtx C) D {
-				return u.settingRow(gtx, i18n.T(L, "app.startup"), i18n.T(L, "app.startupDesc"), nil, func(gtx C) D {
-					return u.toggle(gtx, "app:startup", s.StartAtLogin, true, u.act.SetStartAtLogin)
-				})
-			},
-			hline,
-			func(gtx C) D { return u.settingRow(gtx, i18n.T(L, "app.updates"), updateDesc, nil, update) },
-			hline,
-			func(gtx C) D {
-				return u.settingRow(gtx, i18n.T(L, "app.diag"), i18n.T(L, "app.diagDesc"), nil, func(gtx C) D {
-					return u.button(gtx, "app:diag", btnSecondary, i18n.T(L, "app.diagOpen"), true, u.act.OpenDiagnostics)
-				})
-			},
-		)
+	rows := []layout.Widget{
+		func(gtx C) D { return u.cardTitle(gtx, i18n.T(L, "app.settings"), nil) },
+		func(gtx C) D {
+			return u.settingRow(gtx, i18n.T(L, "app.language"), i18n.T(L, "app.languageDesc"), nil, func(gtx C) D {
+				return u.segmented(gtx, "app:lang", langs, i18n.Normalize(L), u.act.SetLanguage)
+			})
+		},
+		hline,
+		func(gtx C) D {
+			return u.settingRow(gtx, i18n.T(L, "app.startup"), i18n.T(L, "app.startupDesc"), nil, func(gtx C) D {
+				return u.toggle(gtx, "app:startup", s.StartAtLogin, true, u.act.SetStartAtLogin)
+			})
+		},
+		hline,
+		func(gtx C) D { return u.settingRow(gtx, i18n.T(L, "app.updates"), updateDesc, nil, update) },
+	}
+	if s.SelfUpdate {
+		rows = append(rows, hline, func(gtx C) D {
+			return u.settingRow(gtx, i18n.T(L, "app.autoUpdate"), i18n.T(L, "app.autoUpdateDesc"), nil, func(gtx C) D {
+				return u.toggle(gtx, "app:autoupdate", s.AutoUpdate, true, u.act.SetAutoUpdate)
+			})
+		})
+	}
+	rows = append(rows, hline, func(gtx C) D {
+		return u.settingRow(gtx, i18n.T(L, "app.diag"), i18n.T(L, "app.diagDesc"), nil, func(gtx C) D {
+			return u.button(gtx, "app:diag", btnSecondary, i18n.T(L, "app.diagOpen"), true, u.act.OpenDiagnostics)
+		})
 	})
+	return u.card(gtx, func(gtx C) D { return column(gtx, 14, rows...) })
 }
 
 // ---- Pieces ------------------------------------------------------------------------------------------------------
