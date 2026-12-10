@@ -36,11 +36,20 @@ type GameSignup struct {
 	// Changed is when the officer's addon last updated the record; it is part
 	// of the fingerprint but not of the upload.
 	Changed int64 `json:"-"`
+	// Guest marks a signup an officer entered by hand for a character from
+	// outside the guild (a random of the raid who told them the item); Class
+	// is its class as the game names it ("WARRIOR"), "" when not known.
+	Guest bool   `json:"guest,omitempty"`
+	Class string `json:"class,omitempty"`
 }
 
 // Fingerprint identifies this version of the signup: every field the addon
-// saves. An absent Reserves fingerprints apart from an empty one.
+// saves. An absent Reserves fingerprints apart from an empty one. A guest's
+// fingerprint has Guest and Class too.
 func (s GameSignup) Fingerprint() string {
+	if s.Guest { // a member's signup keeps the fingerprint it had before guests
+		return fingerprint(s.UID, s.Raid, s.Name, s.Status, s.Spec, s.Reserves, s.At, s.Changed, s.By, s.Guest, s.Class)
+	}
 	return fingerprint(s.UID, s.Raid, s.Name, s.Status, s.Spec, s.Reserves, s.At, s.Changed, s.By)
 }
 
@@ -64,6 +73,8 @@ func signupsFromDB(db *Table) []GameSignup {
 			At:      luaInt(t.Get("At")),
 			Changed: luaInt(t.Get("Changed")),
 			By:      luaText(t.Get("By")),
+			Guest:   t.Get("Guest") == true,
+			Class:   luaText(t.Get("Class")),
 		}
 		// The decoder gives an empty table ({}) as an empty *Table and an
 		// absent key as nil, so "take all reserves back" and "leave them

@@ -180,7 +180,7 @@ func TestRenderLootSyncEmptyAndEscaped(t *testing.T) {
 	}
 	noSignups := Raid{ID: 2, Signups: []Signup{}, Declined: []Declined{}, Loot: []LootGroup{}}
 	withSignups := Raid{ID: 3, Signups: []Signup{{Name: "А\"", Slug: "а", Status: "maybe", Role: "tank", Spec: "warrior_protection", SRChanged: 1764860000},
-		{Name: "Б", Status: "yes", Role: "dps", Group: 8}},
+		{Name: "Б", Status: "yes", Role: "dps", Group: 8}, {Name: "Рандом", Slug: "рандом", Status: "yes", Role: "dps", Guest: true}},
 		Declined: []Declined{{Name: "В\"", Slug: "в"}, {Name: "Г"}}, Locks: 1764866400,
 		Loot: []LootGroup{{Boss: "Ragnaros \"Огненный\"", Items: []int64{17076, 19017}}, {Boss: "Пусто"}}}
 	event := Event{ID: "raid-1", Title: "a\"b\n", URL: "https://x/\\"}
@@ -194,7 +194,8 @@ func TestRenderLootSyncEmptyAndEscaped(t *testing.T) {
 		"absent signups, declined, locks and loot (a site from before them) are empty lists and 0")
 	require.Contains(t, text, "\t\t\tawards = {},\n\t\t\tsignups = {},\n\t\t\tdeclined = {},\n\t\t\tlocks = 0,\n\t\t\tloot = {},\n\t\t\titems = {},\n")
 	require.Contains(t, text, "\t\t\tsignups = { { name = \"А\\\"\", slug = \"а\", status = \"maybe\", role = \"tank\", group = 0, spec = \"warrior_protection\", srChanged = 1764860000 },"+
-		" { name = \"Б\", slug = \"\", status = \"yes\", role = \"dps\", group = 8, spec = \"\", srChanged = 0 } },\n"+
+		" { name = \"Б\", slug = \"\", status = \"yes\", role = \"dps\", group = 8, spec = \"\", srChanged = 0 },"+
+		" { name = \"Рандом\", slug = \"рандом\", status = \"yes\", role = \"dps\", group = 0, spec = \"\", srChanged = 0, guest = true } },\n"+
 		"\t\t\tdeclined = { { name = \"В\\\"\", slug = \"в\" }, { name = \"Г\", slug = \"\" } },\n"+
 		"\t\t\tlocks = 1764866400,\n"+
 		"\t\t\tloot = { { boss = \"Ragnaros \\\"Огненный\\\"\", items = { 17076, 19017 } }, { boss = \"Пусто\", items = {} } },\n",

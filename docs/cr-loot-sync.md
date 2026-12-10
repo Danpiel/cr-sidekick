@@ -31,6 +31,9 @@ writes SavedVariables at `/reload`, logout and exit. So:
   (addon messages, the addon's own protocol, docs/raid.md of the addon), which keeps it in `loot.Signups`;
   an officer's own signups go there directly. Sidekick uploads them like the raid edits, and `uploaded.signups`
   tells the addon when the site has them.
+  A random from outside the guild has no addon of the guild's: they tell the master looter or an officer the item,
+  and the officer enters it on the addon's Raid tab ("SR рандомов") or with `/cr guest`. Such a record is a
+  guest's (`Guest`), goes up the same way and is a guest of the raid on the site (below).
 - **craft orders in, out**: the site's crafts catalog (the recipes the guild's characters know and who knows
   them) and the guild's craft orders come with the sync and go into `LootSync.lua` (`crafts`, `orders`). A
   member orders a recipe from a guild crafter, and a crafter accepts, makes or declines an order, in game; as
@@ -141,6 +144,9 @@ Bearer. Supports `If-None-Match` (the answer carries an `ETag`; `304` when uncha
   `spec` is the spec the character comes as, a site spec key (below), or `""` when none was chosen.
   `srChanged` is when the character last changed its own soft reserves in the raid (Unix seconds), `0` for never
   (an older site sends none: Sidekick writes `0`). See "The cooldown between changes" below.
+  `guest` is `true` for a random from outside the guild an officer signed up in game ("Signups from the game"
+  below), absent for everyone else; Sidekick writes `guest = true` at the end of such an entry only. Its `name` is
+  the one the officer gave, its `slug` the name's.
 - `declined` are the characters who said they cannot come (`no`), earliest first: not to invite, but a member's
   addon shows them their own answer. Absent from older sites: Sidekick writes an empty list.
 - `locks` is when the site closes the soft reserves by itself (Unix seconds), `0` for no such time.
@@ -249,6 +255,28 @@ Bearer, officer. JSON body, at most 50 signups:
   as the last one; an earlier `at` than the one kept leaves it.
 - Last writer wins against the page and Discord, as with the raid edits.
 - Under the `loot` switch, like the awards.
+
+**A random's signup.** A character from outside the guild (a random) has no addon of the guild's to sign up with:
+they tell the master looter or an officer the item, and the officer enters it in the addon. Such a signup carries
+`"guest": true` and, when the officer's game showed it, `"class"`, the class as the game names it (`UnitClass`'s
+second value: `WARRIOR`, `PALADIN`, `HUNTER`, `ROGUE`, `PRIEST`, `SHAMAN`, `MAGE`, `WARLOCK`, `DRUID`):
+
+```json
+{"signups": [{"uid": "42:Тошка", "raid": 42, "name": "Тошка", "status": "yes", "reserves": [18814],
+  "at": 1764870000, "by": "Данпиэль", "guest": true, "class": "WARRIOR"}]}
+```
+
+- `name` is the random's first name as the officer typed it; the site writes it the game's way (the first letter
+  capital, the rest small), its slug is the name's (`"тошка"`), and it becomes a guest of the raid: signed up with
+  the answer given, at the raid level, named so on the raid's page (with a «гость» chip), in its Discord post and in
+  the sync (`signups[].guest`). A random is not the guild's: the guild's attendance leaves them out.
+- A name of the guild roster, by slug or first name, is `rejected` (`… в гильдии: резервы он выбирает сам`): members
+  choose their reserves themselves, and the game tells characters apart by first name alone.
+- `reserves` are an officer's entry: taken while the raid is not done, the soft reserves closed too (randoms join at
+  the raid's start, after they close), with no cooldown, and not counted as the character's own change. The raid's
+  `sr`, the hard reserves and the `loot` list hold as for anyone.
+- An award from the addon to the random's name (`POST /api/loot/awards`) goes to the guest: the raid's guests count
+  with the roster there, and of a member and a guest by the same first name, the one signed up for the raid wins.
 
 ### Craft orders from the game: `POST /api/loot/orders`
 
@@ -440,9 +468,12 @@ The signups taken in game are next to them, one record per raid and character:
   takes all of the character's reserves back. `At` is when the member made the signup (their addon's time),
   `Changed` when the officer's addon last updated the record, `By` the officer. A newer signup of the same
   character for the same raid replaces the record whole (the same `Uid`, a new `Changed`).
+- A random's record, which an officer entered by hand, also has `["Guest"] = true` and, when the officer's game
+  showed it, `["Class"] = "WARRIOR"` (the game's class file name).
 - Sidekick uploads a record when its `Uid` is new or its fingerprint (all its fields) differs from the version
   the site last answered for, from every account's file; records without `Uid`, `Raid` or `Name` are skipped. It
-  sends `uid`, `raid`, `name`, `status`, `spec`, `reserves`, `at` and `by`.
+  sends `uid`, `raid`, `name`, `status`, `spec`, `reserves`, `at` and `by`, and for a random's record `guest` and
+  `class` too (`Guest` counts only as a Lua `true`).
 - The addon drops a record once `uploaded.signups` in `LootSync.lua` is at least its `Changed`, as with the raid
   edits.
 

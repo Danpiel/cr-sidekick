@@ -2,6 +2,7 @@ package crloot
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
@@ -298,4 +299,35 @@ func TestSignupsFromSavedVariablesEdges(t *testing.T) {
 	for _, files := range []map[string]*savedFile{{"a": older, "b": newer}, {"a": newer, "b": older}} {
 		require.Equal(t, "no", mergeSaved(files).signups["1:A"].Status)
 	}
+}
+
+// A random's signup an officer entered in game goes up marked as a guest's,
+// with the class the officer's game showed; a member's carries neither and
+// keeps the fingerprint it had before guests, so nothing goes up again.
+func TestGuestSignups(t *testing.T) {
+	t.Parallel()
+	signups, err := SignupsFromSavedVariables([]byte(`ChronicleCompanionForeverDB = { loot = { Signups = {
+		{ Uid = "7:Тошка", Raid = 7, Name = "Тошка", Status = "yes", Reserves = { 18814 }, At = 5, Changed = 6, By = "Данпиэль",
+			Guest = true, Class = "WARRIOR" },
+		{ Uid = "7:Вася", Raid = 7, Name = "Вася", Status = "yes", Guest = "yes" },
+	} } }`))
+	require.NoError(t, err)
+	require.Equal(t, []GameSignup{
+		{UID: "7:Тошка", Raid: 7, Name: "Тошка", Status: "yes", Reserves: []int64{18814}, At: 5, Changed: 6, By: "Данпиэль",
+			Guest: true, Class: "WARRIOR"},
+		{UID: "7:Вася", Raid: 7, Name: "Вася", Status: "yes"},
+	}, signups, "Guest is true only as a Lua true")
+
+	body, err := json.Marshal(asSent(signups...))
+	require.NoError(t, err)
+	require.Equal(t, `[{"uid":"7:Тошка","raid":7,"name":"Тошка","status":"yes","reserves":[18814],"at":5,"by":"Данпиэль","guest":true,"class":"WARRIOR"},`+
+		`{"uid":"7:Вася","raid":7,"name":"Вася","status":"yes","at":0,"by":""}]`, string(body))
+
+	member := signups[1]
+	require.Equal(t, fingerprint(member.UID, member.Raid, member.Name, member.Status, member.Spec, member.Reserves, member.At,
+		member.Changed, member.By), member.Fingerprint())
+	guest := signups[0]
+	notGuest := guest
+	notGuest.Guest, notGuest.Class = false, ""
+	require.NotEqual(t, guest.Fingerprint(), notGuest.Fingerprint())
 }

@@ -91,6 +91,10 @@ type Signup struct {
 	// (Unix seconds), 0 for never or a site from before it: taking a reserve
 	// back or swapping one waits five minutes after it, in game as on the site.
 	SRChanged int64 `json:"srChanged"`
+	// Guest marks a random from outside the guild an officer signed up in game
+	// with the item they told them: the addon lists them apart. Written only
+	// when set.
+	Guest bool `json:"guest,omitempty"`
 }
 
 // Declined is a character who said they cannot come: not to invite, but a
@@ -338,8 +342,12 @@ func writeRaid(b *strings.Builder, r Raid) {
 
 	signups := make([]string, len(r.Signups))
 	for i, x := range r.Signups {
-		signups[i] = fmt.Sprintf("{ name = %s, slug = %s, status = %s, role = %s, group = %d, spec = %s, srChanged = %d }",
-			luaString(x.Name), luaString(x.Slug), luaString(x.Status), luaString(x.Role), x.Group, luaString(x.Spec), x.SRChanged)
+		guest := ""
+		if x.Guest {
+			guest = ", guest = true"
+		}
+		signups[i] = fmt.Sprintf("{ name = %s, slug = %s, status = %s, role = %s, group = %d, spec = %s, srChanged = %d%s }",
+			luaString(x.Name), luaString(x.Slug), luaString(x.Status), luaString(x.Role), x.Group, luaString(x.Spec), x.SRChanged, guest)
 	}
 	b.WriteString("\t\t\tsignups = " + luaList(signups) + ",\n")
 
