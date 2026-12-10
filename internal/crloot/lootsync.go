@@ -87,6 +87,10 @@ type Signup struct {
 	// Spec is the site spec key the character comes as, "" when none was
 	// chosen (or the site is from before specs).
 	Spec string `json:"spec"`
+	// SRChanged is when the character last changed its own soft reserves
+	// (Unix seconds), 0 for never or a site from before it: taking a reserve
+	// back or swapping one waits five minutes after it, in game as on the site.
+	SRChanged int64 `json:"srChanged"`
 }
 
 // Declined is a character who said they cannot come: not to invite, but a
@@ -334,8 +338,8 @@ func writeRaid(b *strings.Builder, r Raid) {
 
 	signups := make([]string, len(r.Signups))
 	for i, x := range r.Signups {
-		signups[i] = fmt.Sprintf("{ name = %s, slug = %s, status = %s, role = %s, group = %d, spec = %s }",
-			luaString(x.Name), luaString(x.Slug), luaString(x.Status), luaString(x.Role), x.Group, luaString(x.Spec))
+		signups[i] = fmt.Sprintf("{ name = %s, slug = %s, status = %s, role = %s, group = %d, spec = %s, srChanged = %d }",
+			luaString(x.Name), luaString(x.Slug), luaString(x.Status), luaString(x.Role), x.Group, luaString(x.Spec), x.SRChanged)
 	}
 	b.WriteString("\t\t\tsignups = " + luaList(signups) + ",\n")
 

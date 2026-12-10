@@ -54,7 +54,7 @@ func runLua(t *testing.T, script string) bool {
 func TestRenderLootSyncMatchesContract(t *testing.T) {
 	t.Parallel()
 	sync, want := contractSamples(t)
-	require.Equal(t, []Signup{{Name: "Тошка", Slug: "тошка-фамилия", Status: "yes", Role: "healer", Group: 2, Spec: "priest_healer"}},
+	require.Equal(t, []Signup{{Name: "Тошка", Slug: "тошка-фамилия", Status: "yes", Role: "healer", Group: 2, Spec: "priest_healer", SRChanged: 1764860000}},
 		sync.Raids[0].Signups)
 	require.Equal(t, []Declined{{Name: "Вася", Slug: "вася-фамилия"}}, sync.Raids[0].Declined)
 	require.Equal(t, int64(1764866400), sync.Raids[0].Locks)
@@ -89,6 +89,7 @@ func TestRenderLootSyncMatchesContract(t *testing.T) {
 	require.Equal(t, "healer", signup.Get("role"))
 	require.Equal(t, 2.0, signup.Get("group"))
 	require.Equal(t, "priest_healer", signup.Get("spec"))
+	require.Equal(t, 1764860000.0, signup.Get("srChanged"))
 	require.Equal(t, "вася-фамилия", raid.Get("declined").(*Table).Get(1).(*Table).Get("slug"))
 	require.Equal(t, 1764866400.0, raid.Get("locks"))
 	loot := raid.Get("loot").(*Table)
@@ -178,7 +179,7 @@ func TestRenderLootSyncEmptyAndEscaped(t *testing.T) {
 		Items:    map[string]Item{"20": {Name: "b"}, "3": {Name: "a"}, "x]": {Name: "odd"}},
 	}
 	noSignups := Raid{ID: 2, Signups: []Signup{}, Declined: []Declined{}, Loot: []LootGroup{}}
-	withSignups := Raid{ID: 3, Signups: []Signup{{Name: "А\"", Slug: "а", Status: "maybe", Role: "tank", Spec: "warrior_protection"},
+	withSignups := Raid{ID: 3, Signups: []Signup{{Name: "А\"", Slug: "а", Status: "maybe", Role: "tank", Spec: "warrior_protection", SRChanged: 1764860000},
 		{Name: "Б", Status: "yes", Role: "dps", Group: 8}},
 		Declined: []Declined{{Name: "В\"", Slug: "в"}, {Name: "Г"}}, Locks: 1764866400,
 		Loot: []LootGroup{{Boss: "Ragnaros \"Огненный\"", Items: []int64{17076, 19017}}, {Boss: "Пусто"}}}
@@ -192,8 +193,8 @@ func TestRenderLootSyncEmptyAndEscaped(t *testing.T) {
 		"\t\t\tloot = {},\n\t\t\titems = { [3]",
 		"absent signups, declined, locks and loot (a site from before them) are empty lists and 0")
 	require.Contains(t, text, "\t\t\tawards = {},\n\t\t\tsignups = {},\n\t\t\tdeclined = {},\n\t\t\tlocks = 0,\n\t\t\tloot = {},\n\t\t\titems = {},\n")
-	require.Contains(t, text, "\t\t\tsignups = { { name = \"А\\\"\", slug = \"а\", status = \"maybe\", role = \"tank\", group = 0, spec = \"warrior_protection\" },"+
-		" { name = \"Б\", slug = \"\", status = \"yes\", role = \"dps\", group = 8, spec = \"\" } },\n"+
+	require.Contains(t, text, "\t\t\tsignups = { { name = \"А\\\"\", slug = \"а\", status = \"maybe\", role = \"tank\", group = 0, spec = \"warrior_protection\", srChanged = 1764860000 },"+
+		" { name = \"Б\", slug = \"\", status = \"yes\", role = \"dps\", group = 8, spec = \"\", srChanged = 0 } },\n"+
 		"\t\t\tdeclined = { { name = \"В\\\"\", slug = \"в\" }, { name = \"Г\", slug = \"\" } },\n"+
 		"\t\t\tlocks = 1764866400,\n"+
 		"\t\t\tloot = { { boss = \"Ragnaros \\\"Огненный\\\"\", items = { 17076, 19017 } }, { boss = \"Пусто\", items = {} } },\n",
@@ -229,6 +230,8 @@ func TestLootSyncSHA256(t *testing.T) {
 	require.NotEqual(t, lootSha(a, nil, all, none), lootSha(d, nil, all, none), "signups are covered")
 	withSpec := []Raid{{ID: 1, Items: a[0].Items, Signups: []Signup{{Name: "Тошка", Status: "yes", Role: "healer", Spec: "priest_healer"}}}}
 	require.NotEqual(t, lootSha(d, nil, all, none), lootSha(withSpec, nil, all, none), "the signups' specs are covered")
+	withChange := []Raid{{ID: 1, Items: a[0].Items, Signups: []Signup{{Name: "Тошка", Status: "yes", Role: "healer", Spec: "priest_healer", SRChanged: 1}}}}
+	require.NotEqual(t, lootSha(withSpec, nil, all, none), lootSha(withChange, nil, all, none), "the signups' last reserve changes are covered")
 	for name, changed := range map[string]Raid{
 		"declined": {ID: 1, Items: a[0].Items, Declined: []Declined{{Name: "Вася"}}},
 		"locks":    {ID: 1, Items: a[0].Items, Locks: 1764866400},

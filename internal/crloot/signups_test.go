@@ -141,7 +141,7 @@ func TestSignups(t *testing.T) {
 	require.Equal(t, 2, h.site.count(func(f *fakeSite) int { return f.syncCalls }), "the answer is asked again after the change")
 	text := readSync()
 	require.Contains(t, text, "\t\t\treserves = { { item = 17076, name = \"Тошка\", slug = \"тошка-фамилия\" } },\n")
-	require.Contains(t, text, "{ name = \"Тошка\", slug = \"тошка-фамилия\", status = \"yes\", role = \"healer\", group = 0, spec = \"priest_healer\" }")
+	require.Contains(t, text, "{ name = \"Тошка\", slug = \"тошка-фамилия\", status = \"yes\", role = \"healer\", group = 0, spec = \"priest_healer\", srChanged = 0 }")
 	require.Contains(t, text, "\t\t\tdeclined = { { name = \"Вася\", slug = \"вася-фамилия\" } },\n")
 	require.Contains(t, text, fmt.Sprintf("calendar = 0, raids = 0, signups = %d, orders = 0 },", modTime()))
 	require.Equal(t, FeatureStatus{At: testNow, Count: 3, Note: NoteSignupsUploaded}, h.svc.Status().Feature[FeatureLoot])
