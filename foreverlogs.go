@@ -76,6 +76,13 @@ func (a *app) uploadForeverLogs(ctx context.Context, req engine.UploadRequest) (
 	if source == "" {
 		source = req.Path
 	}
+	// A log that went live is on the site already: its live report is the report, not a second upload.
+	if a.live != nil && req.Source != "" {
+		if url, ok := a.live.Covered(ctx, req.Source, req.Size); ok {
+			a.logger.Info("live report has the log, not uploading it again", "file", req.Source, "url", url)
+			return upload.Result{ReportURL: url}, nil
+		}
+	}
 	name := filepath.Base(source)
 	if !strings.EqualFold(filepath.Ext(name), ".txt") {
 		name = "WoWCombatLog.txt"

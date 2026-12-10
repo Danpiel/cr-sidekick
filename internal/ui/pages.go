@@ -183,7 +183,7 @@ func (u *UI) chronicleCard(gtx C, s State) D {
 func (u *UI) autoUploadCard(gtx C, s State) D {
 	L := s.Lang
 	return u.card(gtx, func(gtx C) D {
-		return column(gtx, 14,
+		rows := []layout.Widget{
 			func(gtx C) D { return u.cardTitle(gtx, i18n.T(L, "logs.autoTitle"), nil) },
 			func(gtx C) D {
 				var status layout.Widget
@@ -198,7 +198,16 @@ func (u *UI) autoUploadCard(gtx C, s State) D {
 					return u.toggle(gtx, "logs:auto", s.AutoUpload, true, u.act.SetAutoUpload)
 				})
 			},
-		)
+		}
+		// The live report is Forever Logs' own.
+		if s.Chronicle.Target == TargetForeverLogs {
+			rows = append(rows, hline, func(gtx C) D {
+				return u.settingRow(gtx, i18n.T(L, "logs.live"), i18n.T(L, "logs.liveDesc"), nil, func(gtx C) D {
+					return u.toggle(gtx, "logs:live", s.LiveUpload, true, u.act.SetLiveUpload)
+				})
+			})
+		}
+		return column(gtx, 14, rows...)
 	})
 }
 

@@ -49,6 +49,17 @@ log site, the default) or **Chronicle**. With Forever Logs:
 - Every combat log becomes one public report, named after the guild (or "WoW Forever") and the time the log was
   started. The site has no appending, so each log is sent whole, gzipped (the site takes up to 100 MB), when the game
   closes or on Upload now.
+- **Live report on Forever Logs** (on by default) streams the log while the game runs, so a raid is on the site as it
+  happens. A live report opens once the newest log of a running WoW Forever client grows and holds a fight
+  (damage or a miss), takes the new whole lines every five seconds as gzipped segments of up to 4 MB (the site's own
+  Uploader contract: `/api/live/start`, `/segment`, `/heartbeat` every 30 seconds, `/finalize`), and closes when the
+  game closes (the last line goes too), the game starts a newer log, the switch is turned off, or an hour passes
+  without a fight. A later fight in the same log opens a new report from where the last one ended, after the log's
+  `COMBAT_LOG_VERSION` line. The range being sent is saved in `live.json` (next to `state.json`) before it is sent, so
+  a dropped connection or a restart of Sidekick resends the same bytes under the same number. The upload at game exit
+  (and Upload now during the game) sends nothing again for a log that went live: the live report is its report. A
+  report the site refuses or cannot take is given up, and the log is uploaded whole when the game closes, as before.
+  During a raid, **Last report** opens the live report.
 - **Reports go to** files the reports under one of the account's guilds on the site; with a single guild it is
   picked, and "Personal log" files them under no guild.
 - Only WoW Forever logs are sent; other clients' logs need Chronicle. Chronicle's extras for WoW Forever (the

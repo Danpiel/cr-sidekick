@@ -129,6 +129,7 @@ func demo(lang string, now time.Time) ui.State {
 		Engine:     ui.Engine{State: ui.EngineIdle, Detail: "Waiting for WoW."},
 		Game:       ui.Game{Dir: `E:\World of Warcraft\_forever_`},
 		AutoUpload: true,
+		LiveUpload: true,
 		ReportURL:  "https://foreverlogs.gg/reports/3228",
 		Folders: []ui.Folder{
 			{

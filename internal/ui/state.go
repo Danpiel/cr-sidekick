@@ -31,6 +31,7 @@ type State struct {
 	Chronicle  Chronicle
 	Engine     Engine
 	AutoUpload bool // upload automatically when the game closes (the local switch)
+	LiveUpload bool // stream the log to a live report on Forever Logs during the game
 	ReportURL  string
 	Folders    []Folder
 	Game       Game
@@ -177,6 +178,7 @@ type Actions interface {
 	SetGuild(id string)
 	UploadNow()
 	SetAutoUpload(on bool)
+	SetLiveUpload(on bool)
 	LaunchGame()
 
 	AddFolder()
@@ -210,6 +212,7 @@ func (NoActions) SetTarget(string)         {}
 func (NoActions) SetGuild(string)          {}
 func (NoActions) UploadNow()               {}
 func (NoActions) SetAutoUpload(bool)       {}
+func (NoActions) SetLiveUpload(bool)       {}
 func (NoActions) LaunchGame()              {}
 func (NoActions) AddFolder()               {}
 func (NoActions) DetectFolders()           {}

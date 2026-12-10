@@ -90,7 +90,7 @@ func (a *app) buildState() ui.State {
 		Updating:      a.updating,
 		Engine:        ui.Engine{State: ui.EngineState(status.State), Detail: status.Detail},
 		Game:          ui.Game{Running: gameRunning(status.State), Starting: a.launching},
-		ReportURL:     status.ReportURL,
+		ReportURL:     a.reportURL(status),
 		Chronicle: ui.Chronicle{
 			Target:  uploadTarget(st),
 			Targets: targetOptions(l),
@@ -105,6 +105,7 @@ func (a *app) buildState() ui.State {
 	s.SelfUpdate = !nativeUpdaterAvailable()
 	s.AutoUpdate = !st.AppAutoUpdateOff
 	s.AutoUpload = !st.AutoUploadOff
+	s.LiveUpload = !st.LiveUploadOff
 	if s.Chronicle.Target == ui.TargetForeverLogs {
 		a.foreverLogsState(l, st, &s.Chronicle)
 		s.Chronicle.Connected = s.Chronicle.Connected && status.State != engine.StateReconnect

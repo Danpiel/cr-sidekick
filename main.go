@@ -190,6 +190,10 @@ func run() error {
 	if *server != "" {
 		a.uploadOverride = tn.BaseURL
 	}
+	a.live = a.newLive(tn.Layout)
+	if !*stateDebug {
+		go a.live.Run(ctx)
+	}
 	games := map[string]*watch.Game{}
 	runningInstall := func(ctx context.Context, install wowdir.Install) bool {
 		id := sidekick.DirectoryID(install.Dir)

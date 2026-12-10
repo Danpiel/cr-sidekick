@@ -82,6 +82,9 @@ type State struct {
 	// AutoUploadOff turns automatic uploads off on this computer, whatever
 	// Chronicle's per-folder settings say. Manual uploads still work.
 	AutoUploadOff bool `json:"auto_upload_off,omitempty"`
+	// LiveUploadOff stops the live report: with it on, the log the game writes
+	// is streamed to Forever Logs during the game, not only uploaded at exit.
+	LiveUploadOff bool `json:"live_upload_off,omitempty"`
 	// CRFeaturesOff lists the guild sync features (crloot.Feature*) switched
 	// off on this computer; every other feature is on.
 	CRFeaturesOff []string `json:"cr_features_off,omitempty"`

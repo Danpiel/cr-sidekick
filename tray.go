@@ -23,6 +23,7 @@ import (
 	"github.com/Danpiel/cr-sidekick/internal/autostart"
 	"github.com/Danpiel/cr-sidekick/internal/crloot"
 	"github.com/Danpiel/cr-sidekick/internal/engine"
+	"github.com/Danpiel/cr-sidekick/internal/flive"
 	"github.com/Danpiel/cr-sidekick/internal/flogs"
 	"github.com/Danpiel/cr-sidekick/internal/i18n"
 	"github.com/Danpiel/cr-sidekick/internal/logformat"
@@ -88,6 +89,8 @@ type app struct {
 	flogsPairing bool
 	flogsCancel  context.CancelFunc
 	flogsMsg     string // the last sign-in outcome, shown until the next attempt
+	// live streams the log the game writes to a live report on Forever Logs.
+	live *flive.Manager
 
 	authMu      sync.Mutex
 	token       *oauth2.Token
@@ -235,7 +238,7 @@ func (a *app) onReady(ctx context.Context) {
 			case <-t.upload.ClickedCh:
 				a.engine.UploadNow()
 			case <-t.report.ClickedCh:
-				if u := a.current().ReportURL; u != "" {
+				if u := a.reportURL(a.current()); u != "" {
 					openURL(u)
 				}
 			case <-t.update.ClickedCh:
@@ -781,7 +784,7 @@ func (a *app) render() {
 	}
 	t.upload.SetTitle(i18n.T(l, "tray.upload"))
 	t.report.SetTitle(i18n.T(l, "tray.report"))
-	if s.ReportURL != "" {
+	if a.reportURL(s) != "" {
 		t.report.Enable()
 	}
 	switch {
