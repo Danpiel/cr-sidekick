@@ -13,6 +13,7 @@ cr.danpiel.net ──GET /api/loot/sync──▶ Sidekick ──writes──▶ 
                ◀─POST /api/loot/raids──
                ◀─POST /api/loot/signups─
                ◀─POST /api/loot/orders──
+               ◀─POST /api/loot/kills───
 ```
 
 An addon cannot reach the network. WoW reads the addon's Lua files at login and at every `/reload`, and
@@ -40,6 +41,11 @@ writes SavedVariables at `/reload`, logout and exit. So:
   with the signups the member's addon whispers an officer's addon, which keeps the record in `loot.Orders`.
   Sidekick uploads the records like the signups, and `uploaded.orders` tells the addon when the site has them.
   In game an order is always for the character that sends it.
+- **boss kills out**: an officer's addon records every boss kill it sees in a guild raid in `loot.Kills`, and adds
+  the lockout's details (the boss's place in it, the number of bosses, the reset) once the client's raid info has
+  them. Sidekick uploads the kills like the signups, and again when the details come; `uploaded.kills` tells the
+  addon when the site has them. The site leaves the bosses killed earlier in the weekly lockout off the loot lists
+  of the later raids of that lockout ("Boss kills" below).
 
 The feature is separate from Chronicle: its own sign-in, its own server, and none of its data goes into
 `ChronicleCompanionForeverDB.collections` (which Sidekick drains to Chronicle).
@@ -151,8 +157,9 @@ Bearer. Supports `If-None-Match` (the answer carries an `ETag`; `304` when uncha
   addon shows them their own answer. Absent from older sites: Sidekick writes an empty list.
 - `locks` is when the site closes the soft reserves by itself (Unix seconds), `0` for no such time.
 - `loot` is the raid's loot list for soft reserves as the raid's page has it, boss by boss in the order of the
-  raid: the reservable drops and the items members added, without the ones officers took off the list. An item
-  several bosses drop is in a group of its own, `"С нескольких боссов"`, after the bosses; items added by hand
+  raid: the reservable drops and the items members added, without the ones officers took off the list. Bosses go by
+  their Russian names (the game client's) where the site knows them, the closed classic raids' by their English ones.
+  An item several bosses drop is in a group of its own, `"С нескольких боссов"`, after the bosses; items added by hand
   without a boss are in `"Добавлено вручную"`. Hard-reserved items stay on it (`hard` says which). Absent from
   older sites: Sidekick writes an empty list.
 - `items` names the reserved, hard-reserved and awarded items and every item of `loot`, keyed by item id as a
@@ -315,6 +322,46 @@ Bearer, officer. JSON body, at most 50 records:
   of the sync, and tries again on the next pass.
 - Under the `loot` switch, like the awards.
 
+### Boss kills: `POST /api/loot/kills`
+
+Bearer, officer. JSON body, at most 50 kills:
+
+```json
+{"kills": [{"uid": "k:42:664", "raid": 42, "instance": 409, "zone": "Огненные Недра", "encounter": 664,
+  "name": "Магмадар", "at": 1764870900, "by": "Данпиэль", "index": 2, "count": 10, "resets": 1765335600}]}
+```
+
+→ `200 {"results": [{"uid": "k:42:664", "status": "added" | "updated" | "unchanged" | "rejected", "raid": 42,
+"error": "…"}]}`, one result per kill, in order.
+
+- `uid` is the record's (`k:<raid>:<encounter>`): one per boss and site raid, the same on every officer's addon, so
+  several officers who saw the same kill send the same kill. `raid` is the site's raid id the kill was in;
+  `instance` the game's instance id (as `instance` in the sync answer), `zone` the instance's name as the officer's
+  client shows it; `encounter` the game's encounter id, `name` the boss's name as the client shows it; `at` when
+  the boss died (Unix seconds), `by` the officer whose addon saw it.
+- `index`, `count` and `resets` come from the client's raid info, which refreshes only some time after the kill:
+  the boss's place in the lockout, the number of bosses the lockout has, and when it resets (Unix seconds). Each is
+  left out while the addon does not know it (a site takes a `0` the same way); the addon fills them in on the same
+  record later, and Sidekick then sends the kill again with them.
+- `status` of a result: `added` (a kill new to the site), `updated` (the site had the kill and changed it, the
+  details filled in for one), `unchanged` (the site had it so already, from this officer or another), `rejected`
+  with the reason in `error` (an unknown raid, for one). All four are final for that version of the kill: Sidekick
+  sends it again only when the record changes. A rejected kill is logged and notified, as a rejected signup. Any
+  other answer is retried later.
+- The site uses the kills, together with the loot given out and the officers' marks on the raid's page, to know
+  which bosses of a raid's weekly lockout were killed before it: a later raid of the same lockout leaves those
+  bosses' loot off its `loot` list for soft reserves (and so off the reserves the game and the page offer), until
+  the lockout's reset (`resets`, from the game).
+  The site knows a kill's boss by an officer's choice on the raid's page, by `name` (its English or its Russian
+  name, so English and Russian clients alike), as the zone's only boss, or by `index` when `count` is the zone's
+  number of bosses.
+- After the site added or updated a kill Sidekick fetches the sync again, so `LootSync.lua` shows the raids' loot
+  lists without the dead bosses before `uploaded.kills` tells the addon the site has the kill.
+- A site from before boss kills answers `404` (or `405`) to this endpoint: Sidekick logs it once, leaves the kills
+  unanswered (nothing goes into its ledger and `uploaded.kills` stays), does not count it as an error of the sync,
+  and tries again on the next pass, as with the craft orders.
+- Under the `loot` switch, like the awards.
+
 ## Files in the game folder
 
 ### `Interface/AddOns/ChainReactionCompanion/LootSync.lua` (Sidekick writes)
@@ -374,6 +421,12 @@ ChronicleLootSync = {
 - `uploaded` also has `orders`, like `signups`: Unix seconds when the site last answered an orders upload from
   this computer, and the sync fetched after it is what the file shows (`uploaded = { …, signups = 0, orders = 0 }`
   is 0 until the first one, or with the `loot` switch off).
+- `uploaded` also has `kills`, by the same rule as `raids`, `signups` and `orders` (docs/cr-guild-sync.md,
+  "uploaded"): the modification time of the newest SavedVariables file whose kills all got a final answer from
+  the site (any of the four statuses), moved only in a pass whose sync answer came after the site took them. So a
+  kill the game saved at or before `uploaded.kills` is on the site in that version (or was refused), and the
+  raids' `loot` lists of the same file already leave off the bosses it killed. 0 until the first such upload, or
+  with the `loot` switch off (`uploaded = { …, orders = 0, kills = 0 }`).
 - LF line endings, no BOM.
 
 ### `WTF/Account/<account>/SavedVariables/ChainReactionCompanion.lua` (the addon writes)
@@ -414,7 +467,7 @@ ChronicleCompanionForeverDB = {
   known; `Kind` is `sr`, `ms` or `os`; `Roll` is 0 without a roll; `At` and `Changed` are Unix seconds.
 - `Deleted = true` marks an award undone in game (a tombstone, kept so the site removes it too).
 - Other keys of `loot` (settings, counters) are the addon's own; Sidekick ignores them, except `RaidEdits`,
-  `Signups` and `Orders`.
+  `Signups`, `Orders` and `Kills`.
 - The file is the game's own serialization (`["key"] = value,`, `-- [n]` comments after array items).
   Sidekick only reads it and never writes it.
 
@@ -502,3 +555,39 @@ from members. One record per order made or per answer given:
   `uid`, `kind`, `name`, `at`, `by` and the fields of the record's kind.
 - The addon drops a record once `uploaded.orders` in `LootSync.lua` is at least its `Changed`, or 7 days after
   `Changed`.
+
+The boss kills an officer's addon saw in guild raids are next to them, one record per boss and site raid:
+
+```lua
+		["Kills"] = {
+			{
+				["Uid"] = "k:42:664",
+				["Raid"] = 42,
+				["Instance"] = 409,
+				["Zone"] = "Огненные Недра",
+				["Encounter"] = 664,
+				["Name"] = "Магмадар",
+				["At"] = 1764870900,
+				["By"] = "Данпиэль",
+				["Index"] = 2,
+				["Count"] = 10,
+				["Resets"] = 1765335600,
+			}, -- [1]
+		},
+```
+
+- `Uid` is `k:<Raid>:<Encounter>`. `Raid` is the site raid the addon matched the instance to, `Instance` the
+  game's instance id and `Zone` its name as the client shows it, `Encounter` the game's encounter id and `Name` the
+  boss's name as the client shows it, `At` when the boss died, `By` the officer.
+- `Index` (the boss's place in the lockout), `Count` (the bosses the lockout has) and `Resets` (when the lockout
+  resets, Unix seconds) are nil until the client's raid info refreshes after the kill; the addon then fills them in
+  on the same record (the same `Uid`).
+- Sidekick uploads a record when its `Uid` is new or its fingerprint (all its fields) differs from the version
+  the site last answered for, from every account's file, so a record whose details were filled in goes up again;
+  records without `Uid` or `Raid` are skipped. A record has no time of change, so of the same `Uid` in several
+  files Sidekick takes the one with the most of `Index`, `Count` and `Resets` filled in (of equal ones, the same
+  one every time): a stale copy of an account folder, or an account that left the raid before its raid info
+  refreshed, cannot undo the details another file has. It sends every field, `index`, `count` and `resets` only
+  when known.
+- A kill whose version the game saved at or before `uploaded.kills` in `LootSync.lua` is on the site in that
+  version.

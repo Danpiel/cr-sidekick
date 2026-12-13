@@ -68,6 +68,14 @@ type fakeSite struct {
 	orderStatus  int // 0 means 200
 	orderVerdict func(GameOrder) orderResult
 	noOrders     bool
+
+	// The boss kills seen in game, likewise; noKills makes the site one from
+	// before them (404).
+	killPosts   [][]BossKill
+	killRaw     []map[string]any
+	killStatus  int // 0 means 200
+	killVerdict func(BossKill) Result
+	noKills     bool
 }
 
 func newFakeSite(t *testing.T) *fakeSite {
@@ -288,6 +296,38 @@ func newFakeSite(t *testing.T) *fakeSite {
 			results[i] = orderResult{Result: Result{UID: o.UID, Status: "created"}, Order: int64(100 + i)}
 			if f.orderVerdict != nil {
 				results[i] = f.orderVerdict(o)
+			}
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"results": results})
+	}))
+	mux.HandleFunc("POST /api/loot/kills", auth(func(w http.ResponseWriter, r *http.Request) {
+		require.Equal(t, "application/json", r.Header.Get("Content-Type"))
+		body, err := io.ReadAll(r.Body)
+		require.NoError(t, err)
+		var req struct {
+			Kills []BossKill `json:"kills"`
+		}
+		require.NoError(t, json.Unmarshal(body, &req))
+		require.LessOrEqual(t, len(req.Kills), MaxKillsPerRequest)
+		var raw map[string]any
+		require.NoError(t, json.Unmarshal(body, &raw))
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.killPosts = append(f.killPosts, req.Kills)
+		f.killRaw = append(f.killRaw, raw)
+		if f.noKills {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "not_found"})
+			return
+		}
+		if f.killStatus != 0 {
+			writeJSON(w, f.killStatus, map[string]string{"error": "nope"})
+			return
+		}
+		results := make([]Result, len(req.Kills))
+		for i, k := range req.Kills {
+			results[i] = Result{UID: k.UID, Status: "added", Raid: k.Raid}
+			if f.killVerdict != nil {
+				results[i] = f.killVerdict(k)
 			}
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"results": results})
@@ -635,7 +675,7 @@ func TestSyncReservesAndAwards(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, h.site.srv.URL, reopened.Get().CRLootServer)
 	require.Equal(t, map[string]string{"uid-1": first.Fingerprint(), "uid-2": second.Fingerprint()}, reopened.Get().CRLootSent)
-	require.Equal(t, map[string]int64{"awards": saved.ModTime().Unix(), "roster": 0, "bank": 0, "calendar": 0, "raids": 0, "signups": 0, "orders": 0},
+	require.Equal(t, map[string]int64{"awards": saved.ModTime().Unix(), "roster": 0, "bank": 0, "calendar": 0, "raids": 0, "signups": 0, "orders": 0, "kills": 0},
 		reopened.Get().CRLootUploaded)
 
 	// Nothing changed: a conditional GET, no upload, the file untouched.

@@ -146,9 +146,10 @@ func (c *api) postOrders(ctx context.Context, orders []GameOrder) ([]orderResult
 	return out.Results, err
 }
 
-// noOrdersEndpoint reports whether err says the site has no craft orders API:
-// a site from before them answers 404 (or 405) to POST /api/loot/orders.
-func noOrdersEndpoint(err error) bool {
+// noEndpoint reports whether err says the site has no such API yet: a site from
+// before craft orders answers 404 (or 405) to POST /api/loot/orders, and one
+// from before boss kills likewise to POST /api/loot/kills.
+func noEndpoint(err error) bool {
 	var httpErr *HTTPError
 	return errors.As(err, &httpErr) && (httpErr.Status == http.StatusNotFound || httpErr.Status == http.StatusMethodNotAllowed)
 }
@@ -198,7 +199,7 @@ func (s *Service) syncOrders(ctx context.Context, c *api, scan savedScan, pr *pa
 		pending = pending[len(batch):]
 		var results []orderResult
 		if results, err = c.postOrders(ctx, batch); err != nil {
-			if noOrdersEndpoint(err) {
+			if noEndpoint(err) {
 				if !s.ordersMissing {
 					s.ordersMissing = true
 					s.cfg.Logger.Warn("the site has no craft orders API yet; orders taken in game wait", "err", err)

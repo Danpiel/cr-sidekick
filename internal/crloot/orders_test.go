@@ -114,7 +114,7 @@ func TestOrders(t *testing.T) {
 	require.Equal(t, 2, h.site.count(func(f *fakeSite) int { return f.syncCalls }), "the answer is asked again after the change")
 	text := readSync()
 	require.Contains(t, text, "\t\t{ id = 43, recipe = 99903,")
-	require.Contains(t, text, fmt.Sprintf("signups = 0, orders = %d },", modTime()))
+	require.Contains(t, text, fmt.Sprintf("signups = 0, orders = %d, kills = 0 },", modTime()))
 	require.Equal(t, FeatureStatus{At: testNow, Count: 3, Note: NoteOrdersUploaded}, h.svc.Status().Feature[FeatureLoot])
 	require.Equal(t, ask.Fingerprint(), h.st.Get().CRLootSent[orderKeyPrefix+ask.UID])
 	require.Equal(t, 3, ordersInLedger(h))
@@ -141,12 +141,12 @@ func TestOrders(t *testing.T) {
 	})
 	h.svc.Sync(ctx)
 	require.Equal(t, asSentOrders(done), h.site.orderPosts[1])
-	require.Contains(t, readSync(), fmt.Sprintf("orders = %d },", before), "not yet")
+	require.Contains(t, readSync(), fmt.Sprintf("orders = %d, kills = 0 },", before), "not yet")
 	require.Equal(t, before, h.st.Get().CRLootUploaded["orders"])
 	h.site.set(func(f *fakeSite) { f.syncStatus = 0 })
 	h.svc.Sync(ctx)
 	require.Len(t, h.site.orderPosts, 2, "answered: not sent again")
-	require.Contains(t, readSync(), fmt.Sprintf("orders = %d },", modTime()))
+	require.Contains(t, readSync(), fmt.Sprintf("orders = %d, kills = 0 },", modTime()))
 	require.Greater(t, modTime(), before)
 
 	// Rejected and unchanged are final for their version; neither asks the site
@@ -158,7 +158,7 @@ func TestOrders(t *testing.T) {
 	writeSavedOrders(t, path, done, plain, ask, bad, retry)
 	h.svc.Sync(ctx)
 	require.Equal(t, asSentOrders(bad, retry), h.site.orderPosts[2])
-	require.Contains(t, readSync(), fmt.Sprintf("orders = %d },", modTime()))
+	require.Contains(t, readSync(), fmt.Sprintf("orders = %d, kills = 0 },", modTime()))
 	h.svc.Sync(ctx)
 	require.Len(t, h.site.orderPosts, 3)
 	require.Equal(t, 5, ordersInLedger(h))
@@ -175,7 +175,7 @@ func TestOrders(t *testing.T) {
 	h.svc.Sync(ctx)
 	require.Len(t, h.site.orderPosts, 3)
 	text = readSync()
-	require.Contains(t, text, "signups = 0, orders = 0 },")
+	require.Contains(t, text, "signups = 0, orders = 0, kills = 0 },")
 	require.Contains(t, text, "\t\t{ id = 43, recipe = 99903,")
 }
 
@@ -202,7 +202,7 @@ func TestOrdersSiteWithoutEndpoint(t *testing.T) {
 	require.Zero(t, h.st.Get().CRLootUploaded["orders"], "the site has not answered")
 	b, err := os.ReadFile(LootSyncPath(install))
 	require.NoError(t, err)
-	require.Contains(t, string(b), "signups = 0, orders = 0 },")
+	require.Contains(t, string(b), "signups = 0, orders = 0, kills = 0 },")
 	require.Contains(t, string(b), "\tcrafts = { professions = {}, crafters = {}, recipes = {} },\n\torders = {},\n")
 
 	h.svc.Sync(ctx)

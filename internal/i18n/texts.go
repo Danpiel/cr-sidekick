@@ -241,6 +241,8 @@ var en = map[string]string{
 	"note.signups_uploaded.many":    "raid signups sent to the site",
 	"note.orders_uploaded.one":      "craft order sent to the site",
 	"note.orders_uploaded.many":     "craft orders sent to the site",
+	"note.kills_uploaded.one":       "boss kill sent to the site",
+	"note.kills_uploaded.many":      "boss kills sent to the site",
 	"note.events_written.one":       "event sent to the game",
 	"note.events_written.many":      "events sent to the game",
 	"note.roster_uploaded.one":      "roster change sent",
@@ -264,6 +266,7 @@ var en = map[string]string{
 	"notice.awards_rejected":     "The site rejected %d awards.",
 	"notice.raid_edits_rejected": "The site rejected %d raid changes from the game.",
 	"notice.signups_rejected":    "The site rejected %d raid signups from the game.",
+	"notice.kills_rejected":      "The site rejected %d boss kills from the game.",
 	"notice.wrong_guild":         "The site refuses data of the guild %s. Is this the right character?",
 }
 
@@ -505,6 +508,9 @@ var ru = map[string]string{
 	"note.orders_uploaded.one":      "заказ на крафт отправлен на сайт",
 	"note.orders_uploaded.few":      "заказы на крафт отправлены на сайт",
 	"note.orders_uploaded.many":     "заказов на крафт отправлено на сайт",
+	"note.kills_uploaded.one":       "убийство босса отправлено на сайт",
+	"note.kills_uploaded.few":       "убийства боссов отправлены на сайт",
+	"note.kills_uploaded.many":      "убийств боссов отправлено на сайт",
 	"note.events_written.one":       "событие передано в игру",
 	"note.events_written.few":       "события переданы в игру",
 	"note.events_written.many":      "событий передано в игру",
@@ -532,6 +538,7 @@ var ru = map[string]string{
 	"notice.awards_rejected":     "Сайт отклонил выдач: %d.",
 	"notice.raid_edits_rejected": "Сайт отклонил изменений рейдов из игры: %d.",
 	"notice.signups_rejected":    "Сайт отклонил записей на рейды из игры: %d.",
+	"notice.kills_rejected":      "Сайт отклонил убийств боссов из игры: %d.",
 	"notice.wrong_guild":         "Сайт не принимает данные гильдии %s. Тот ли это персонаж?",
 
 	// The uploader's own sentences (Sentence)

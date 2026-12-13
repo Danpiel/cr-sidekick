@@ -66,7 +66,7 @@ func TestRenderLootSyncMatchesContract(t *testing.T) {
 	want = strings.Replace(want, "-- sha256:<hex of the canonical raids JSON>", "-- sha256:"+sum, 1)
 	// cr-guild-sync.md adds the switches and the upload times after generated
 	// and the events after the raids.
-	uploadedLine := "\tuploaded = { awards = 1796413531, roster = 1796413531, bank = 1796410020, calendar = 0, raids = 0, signups = 0, orders = 0 },\n"
+	uploadedLine := "\tuploaded = { awards = 1796413531, roster = 1796413531, bank = 1796410020, calendar = 0, raids = 0, signups = 0, orders = 0, kills = 0 },\n"
 	guildDoc, err := os.ReadFile(filepath.Join("..", "..", "docs", "cr-guild-sync.md"))
 	require.NoError(t, err)
 	require.Contains(t, string(guildDoc), uploadedLine, "the uploaded sample of cr-guild-sync.md")
@@ -109,7 +109,7 @@ func TestRenderLootSyncEventsAndFeatures(t *testing.T) {
 	got, sum := RenderLootSync("https://cr.danpiel.net", sync, AllFeatures(), up)
 	text := string(got)
 	require.Contains(t, text, "\tfeatures = { loot = true, roster = true, bank = true, calendar = true, events = true },\n"+
-		"\tuploaded = { awards = 10, roster = 20, bank = 30, calendar = 40, raids = 50, signups = 60, orders = 0 },\n\traids = {\n")
+		"\tuploaded = { awards = 10, roster = 20, bank = 30, calendar = 40, raids = 50, signups = 60, orders = 0, kills = 0 },\n\traids = {\n")
 	require.Contains(t, text, "\t},\n"+
 		"\tevents = {\n"+
 		"\t\t{ id = \"raid-12\", title = \"Огненные Недра\", starts = 1796420700, kind = \"raid\", zoneName = \"Огненные Недра\",\n"+
@@ -155,7 +155,7 @@ print("ok")
 	require.NotEqual(t, sum, offSum)
 	require.Contains(t, string(got),
 		"\tfeatures = { loot = false, roster = true, bank = false, calendar = false, events = false },\n"+
-			"\tuploaded = { awards = 0, roster = 20, bank = 0, calendar = 0, raids = 0, signups = 0, orders = 0 },\n\traids = {},\n\tevents = {},\n\tcrafts = {\n")
+			"\tuploaded = { awards = 0, roster = 20, bank = 0, calendar = 0, raids = 0, signups = 0, orders = 0, kills = 0 },\n\traids = {},\n\tevents = {},\n\tcrafts = {\n")
 	require.Contains(t, string(got), "\torders = {\n\t\t{ id = 42,", "the crafts catalog and the orders are not part of the loot switch")
 	require.Equal(t, offSum, LootSyncSHA256(nil, nil, off, Uploaded{Roster: 20}, sync.Crafts, sync.Orders))
 	require.NoError(t, os.WriteFile(path, got, 0o644))
@@ -170,7 +170,7 @@ print("ok")
 func TestRenderLootSyncEmptyAndEscaped(t *testing.T) {
 	t.Parallel()
 	got, sum := RenderLootSync("https://cr.danpiel.net", &SyncResponse{Version: 1, Site: "https://cr.danpiel.net", Guild: "Chain Reaction", Generated: 5}, AllFeatures(), Uploaded{})
-	require.Contains(t, string(got), "\tuploaded = { awards = 0, roster = 0, bank = 0, calendar = 0, raids = 0, signups = 0, orders = 0 },\n\traids = {},\n\tevents = {},\n")
+	require.Contains(t, string(got), "\tuploaded = { awards = 0, roster = 0, bank = 0, calendar = 0, raids = 0, signups = 0, orders = 0, kills = 0 },\n\traids = {},\n\tevents = {},\n")
 	require.Equal(t, sum, lootSha([]Raid{}, []Event{}, AllFeatures(), Uploaded{}), "absent and empty lists are the same answer")
 
 	raid := Raid{

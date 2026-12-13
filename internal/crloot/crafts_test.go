@@ -76,7 +76,7 @@ func TestRenderCraftsAndOrders(t *testing.T) {
 	sync := &SyncResponse{Version: 1, Site: "https://cr.danpiel.net", Guild: "Chain Reaction", Generated: 5, Crafts: crafts, Orders: orders}
 	got, sum := RenderLootSync("https://cr.danpiel.net", sync, AllFeatures(), Uploaded{Orders: 1764870100})
 	text := string(got)
-	require.Contains(t, text, "\tuploaded = { awards = 0, roster = 0, bank = 0, calendar = 0, raids = 0, signups = 0, orders = 1764870100 },\n")
+	require.Contains(t, text, "\tuploaded = { awards = 0, roster = 0, bank = 0, calendar = 0, raids = 0, signups = 0, orders = 1764870100, kills = 0 },\n")
 	require.Contains(t, text, "\t\tprofessions = { { id = 197, name = \"Портняжное дело\" } },\n")
 	require.Contains(t, text, "\t\tcrafters = { { slug = \"danpiel-evergrowing\", name = \"Danpiel\", "+
 		"skills = { { profession = 197, skill = 260, max = 300 } } } },\n")
@@ -137,7 +137,7 @@ print("ok")
 	// With the loot switch off the catalog and the orders are still the site's;
 	// only the upload time is 0.
 	off, _ := RenderLootSync("https://cr.danpiel.net", sync, Features{Roster: true}, Uploaded{Orders: 5})
-	require.Contains(t, string(off), "raids = 0, signups = 0, orders = 0 },")
+	require.Contains(t, string(off), "raids = 0, signups = 0, orders = 0, kills = 0 },")
 	require.Contains(t, string(off), "\torders = {\n\t\t{ id = 42,")
 }
 

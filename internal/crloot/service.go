@@ -69,11 +69,11 @@ type Keychain struct {
 
 // Ledger persists what the site last answered for, so restarts do not resend:
 // per loot award uid the award's fingerprint, under keys starting with
-// "raidedit:", "signup:" and "order:" those of the raid edits, the signups and
-// the craft order records taken in game, and, under keys starting with "guild:",
-// the guild data (roster and
-// bank log fingerprints, the At of the last bank and calendar per guild). Next
-// to it, the upload times LootSync.lua reports (Uploaded).
+// "raidedit:", "signup:", "order:" and "kill:" those of the raid edits, the
+// signups, the craft order records and the boss kills taken in game, and, under
+// keys starting with "guild:", the guild data (roster and bank log
+// fingerprints, the At of the last bank and calendar per guild). Next to it,
+// the upload times LootSync.lua reports (Uploaded).
 type Ledger interface {
 	Load(server string) map[string]string
 	Save(server string, sent map[string]string) error
@@ -152,12 +152,14 @@ type Service struct {
 	uploaded       *Uploaded       // loaded from the Ledger on first use
 	wrongGuild     map[string]bool // guilds the site refused, for this sign-in
 	notifiedUpload bool
-	// raidsStale: the site took a raid edit or a signup after the last sync
-	// answer, which so does not show it yet.
+	// raidsStale: the site took a raid edit, a signup, a craft order or a boss
+	// kill after the last sync answer, which so does not show it yet.
 	raidsStale bool
 	// ordersMissing: the site answered 404 to the last craft orders upload; the
 	// warning is logged once per stretch of such answers.
 	ordersMissing bool
+	// killsMissing is the same for the boss kills upload.
+	killsMissing bool
 }
 
 // New loads the saved sign-in and returns an idle Service; call Run.
@@ -407,11 +409,19 @@ func (s *Service) pass(ctx context.Context, c *api, f Features, pr *passResult) 
 		if authError(first) {
 			return first
 		}
-		if changed || signedUp || ordered {
-			// The site took raids changed, signups or craft orders taken in game: its answer
-			// of this pass is out of date. Ask again, so LootSync.lua shows them
-			// before uploaded.raids, .signups and .orders tell the addon the site
-			// has them.
+		killed, err := s.syncKills(ctx, c, scan, pr)
+		if err != nil && (first == nil || authError(err)) {
+			first = err
+		}
+		if authError(first) {
+			return first
+		}
+		if changed || signedUp || ordered || killed {
+			// The site took raids changed, signups, craft orders or boss kills
+			// taken in game: its answer of this pass is out of date (a kill takes
+			// its boss's loot off the later raids of the lockout). Ask again, so
+			// LootSync.lua shows them before uploaded.raids, .signups, .orders and
+			// .kills tell the addon the site has them.
 			s.raidsStale = true
 			edited := pr.moves[FeatureLoot]
 			if err := s.syncReserves(ctx, c, f, pr); err != nil && (first == nil || authError(err)) {
@@ -682,10 +692,10 @@ func (s *Service) readSaved(path string) bool {
 		return false
 	}
 	*f = savedFile{size: info.Size(), modTime: info.ModTime(), awards: d.awards, raidEdits: d.raidEdits, signups: d.signups, orders: d.orders,
-		guild: d.guild, ok: true}
+		kills: d.kills, guild: d.guild, ok: true}
 	s.cfg.Logger.Info("read addon SavedVariables", "path", path, "awards", len(d.awards), "raid_edits", len(d.raidEdits),
-		"signups", len(d.signups), "orders", len(d.orders), "roster", len(d.guild.Roster), "bank_log", len(d.guild.BankLog), "bank", d.guild.Bank != nil,
-		"calendar", d.guild.Calendar != nil)
+		"signups", len(d.signups), "orders", len(d.orders), "kills", len(d.kills), "roster", len(d.guild.Roster), "bank_log", len(d.guild.BankLog),
+		"bank", d.guild.Bank != nil, "calendar", d.guild.Calendar != nil)
 	return true
 }
 
@@ -767,13 +777,19 @@ func (s *Service) noteUploaded(f Features, scan savedScan) bool {
 		if f.Loot && !s.raidsStale && at > up.Orders && ordersAnswered(file.orders, scan, sent) {
 			up.Orders = at
 		}
+		// Kills likewise: once uploaded.kills reaches the time the game saved a
+		// kill, the site has that version of it and the raids' loot lists in
+		// the same file already leave its boss off where the lockout says so.
+		if f.Loot && !s.raidsStale && at > up.Kills && killsAnswered(file.kills, scan, sent) {
+			up.Kills = at
+		}
 	}
 	if up == old {
 		return false
 	}
 	s.uploaded = &up
 	s.cfg.Logger.Info("guild sync upload times", "awards", up.Awards, "roster", up.Roster, "bank", up.Bank, "calendar", up.Calendar,
-		"raids", up.Raids, "signups", up.Signups, "orders", up.Orders)
+		"raids", up.Raids, "signups", up.Signups, "orders", up.Orders, "kills", up.Kills)
 	if s.cfg.Ledger != nil {
 		if err := s.cfg.Ledger.SaveUploaded(s.cfg.Server, up); err != nil {
 			s.cfg.Logger.Error("save the guild sync upload times", "err", err)
@@ -840,7 +856,7 @@ func (s *Service) syncAwards(ctx context.Context, c *api, scan savedScan, pr *pa
 	if scan.complete { // forget uids no file has any more
 		for uid := range sent {
 			if strings.HasPrefix(uid, guildKeyPrefix) || strings.HasPrefix(uid, raidEditKeyPrefix) ||
-				strings.HasPrefix(uid, signupKeyPrefix) || strings.HasPrefix(uid, orderKeyPrefix) {
+				strings.HasPrefix(uid, signupKeyPrefix) || strings.HasPrefix(uid, orderKeyPrefix) || strings.HasPrefix(uid, killKeyPrefix) {
 				continue // not an award's: the other parts forget their own
 			}
 			if _, ok := awards[uid]; !ok {

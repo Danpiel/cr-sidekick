@@ -122,6 +122,7 @@ type savedFile struct {
 	raidEdits []RaidEdit
 	signups   []GameSignup
 	orders    []GameOrder
+	kills     []BossKill
 	guild     GuildData
 	ok        bool   // the cached data is from the current size and time
 	failed    string // the size/time whose read failure was logged

@@ -130,11 +130,12 @@ type savedData struct {
 	raidEdits []RaidEdit
 	signups   []GameSignup
 	orders    []GameOrder
+	kills     []BossKill
 	guild     GuildData
 }
 
-// decodeSaved reads the loot awards, the raid edits, the signups taken in game
-// and the guild data of one file.
+// decodeSaved reads the loot awards, the raid edits, the signups, craft orders
+// and boss kills taken in game and the guild data of one file.
 func decodeSaved(src []byte) (savedData, error) {
 	globals, err := DecodeSavedVariables(src)
 	if err != nil {
@@ -145,7 +146,7 @@ func decodeSaved(src []byte) (savedData, error) {
 		return savedData{}, errNoDB
 	}
 	return savedData{awards: awardsFromDB(db), raidEdits: raidEditsFromDB(db), signups: signupsFromDB(db), orders: ordersFromDB(db),
-		guild: guildFromDB(db)}, nil
+		kills: killsFromDB(db), guild: guildFromDB(db)}, nil
 }
 
 func guildFromDB(db *Table) GuildData {
@@ -246,6 +247,7 @@ type savedScan struct {
 	raidEdits map[string]RaidEdit
 	signups   map[string]GameSignup
 	orders    map[string]GameOrder
+	kills     map[string]BossKill
 	roster    map[string]RosterEvent
 	bankLog   map[string]BankLogEntry
 	banks     map[string]*BankSnapshot     // by guild
@@ -253,12 +255,13 @@ type savedScan struct {
 }
 
 // mergeSaved merges every file's data. Of the same uid the newest version
-// wins (Changed for awards and signups, At otherwise), and of each guild's
-// bank and calendar the most recent look, so a stale copy of an account folder
-// cannot undo a newer change.
+// wins (Changed for awards, signups and orders, At otherwise; for boss kills
+// the most complete), and of each guild's bank and calendar the most recent
+// look, so a stale copy of an account folder cannot undo a newer change.
 func mergeSaved(files map[string]*savedFile) savedScan {
 	out := savedScan{
 		awards: mergeAwards(files), raidEdits: mergeRaidEdits(files), signups: mergeSignups(files), orders: mergeOrders(files),
+		kills:  mergeKills(files),
 		roster: map[string]RosterEvent{}, bankLog: map[string]BankLogEntry{},
 		banks: map[string]*BankSnapshot{}, calendars: map[string]*CalendarSnapshot{},
 	}

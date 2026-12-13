@@ -118,7 +118,7 @@ Answer: `{"status": "updated|stale", "events": 3}`.
 ChronicleLootSync = {
 	version = 1, site = "…", guild = "…", generated = 1796413531,
 	features = { loot = true, roster = true, bank = true, calendar = true, events = true },
-	uploaded = { awards = 1796413531, roster = 1796413531, bank = 1796410020, calendar = 0, raids = 0, signups = 0, orders = 0 },
+	uploaded = { awards = 1796413531, roster = 1796413531, bank = 1796410020, calendar = 0, raids = 0, signups = 0, orders = 0, kills = 0 },
 	raids = { … },
 	events = {
 		{ id = "raid-12", title = "Огненные Недра", starts = 1796420700, kind = "raid", zoneName = "Огненные Недра",
@@ -148,6 +148,11 @@ already show them. The addon drops an edit it keeps as pending once `uploaded.ra
 pass whose sync answer came after the site took them, so the raids' `signups`, `declined` and `reserves` of the
 same file already show them. The addon drops a signup it keeps once `uploaded.signups` is at least its
 `Changed`. It is 0 while loot is switched off.
+
+`orders` and `kills` are the same for the craft orders (`loot.Orders`) and the boss kills (`loot.Kills`) taken in
+game, docs/cr-loot-sync.md: each moves only in a pass whose sync answer came after the site took them, so the
+`orders`, and the raids' `loot` lists without the bosses already killed in the lockout, of the same file already
+show them. Both are 0 while loot is switched off.
 
 ## SavedVariables additions
 

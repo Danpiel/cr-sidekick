@@ -130,13 +130,17 @@ type Uploaded struct {
 	// Orders is the same for the craft orders taken in game: once it is at
 	// least an order record's Changed, the orders in LootSync.lua show it.
 	Orders int64 `json:"orders"`
+	// Kills is the same for the boss kills seen in game: once it is at least
+	// the time the game saved a kill, the site has that version of it and the
+	// raids' loot lists in LootSync.lua show its effect.
+	Kills int64 `json:"kills"`
 }
 
 // written is u as a LootSync.lua with the switches f holds it: a switched-off
 // part is 0.
 func (u Uploaded) written(f Features) Uploaded {
 	if !f.Loot {
-		u.Awards, u.Raids, u.Signups, u.Orders = 0, 0, 0, 0
+		u.Awards, u.Raids, u.Signups, u.Orders, u.Kills = 0, 0, 0, 0, 0
 	}
 	if !f.Roster {
 		u.Roster = 0
@@ -287,8 +291,8 @@ func RenderLootSync(server string, sync *SyncResponse, f Features, up Uploaded) 
 	fmt.Fprintf(&b, "\tgenerated = %d,\n", sync.Generated)
 	fmt.Fprintf(&b, "\tfeatures = { loot = %t, roster = %t, bank = %t, calendar = %t, events = %t },\n",
 		f.Loot, f.Roster, f.Bank, f.Calendar, f.Events)
-	fmt.Fprintf(&b, "\tuploaded = { awards = %d, roster = %d, bank = %d, calendar = %d, raids = %d, signups = %d, orders = %d },\n",
-		up.Awards, up.Roster, up.Bank, up.Calendar, up.Raids, up.Signups, up.Orders)
+	fmt.Fprintf(&b, "\tuploaded = { awards = %d, roster = %d, bank = %d, calendar = %d, raids = %d, signups = %d, orders = %d, kills = %d },\n",
+		up.Awards, up.Roster, up.Bank, up.Calendar, up.Raids, up.Signups, up.Orders, up.Kills)
 	if len(raids) == 0 {
 		b.WriteString("\traids = {},\n")
 	} else {
