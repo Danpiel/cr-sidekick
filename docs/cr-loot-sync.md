@@ -93,6 +93,12 @@ With `Authorization: Bearer <token>`:
 A revoked or unknown token answers `401`; a token whose owner is no longer an officer answers `403` on the
 loot endpoints.
 
+Every call carries the `User-Agent` `ChronicleSidekick/<version> (<os>; <arch>) ChainReactionCompanion/<version>`:
+Sidekick's version (none for a development build), and the addon's `## Version` in the first Forever install that has
+it, with the comment `(dev)` for a development copy (a link or a git checkout) and no version when no install has the
+addon. The site keeps the last one per token for its owners' overview of who runs what (`/tools`); before 0.34.0
+Sidekick sent `ChronicleSidekick/<version>` alone.
+
 ### Reserves: `GET /api/loot/sync`
 
 Bearer. Supports `If-None-Match` (the answer carries an `ETag`; `304` when unchanged).

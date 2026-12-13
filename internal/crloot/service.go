@@ -21,11 +21,14 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Danpiel/cr-sidekick/internal/addon"
 )
 
 // DefaultServer is the Chain Reaction guild site.
@@ -293,11 +296,34 @@ func (s *Service) SyncNow() {
 }
 
 func (s *Service) api(creds *Credentials) *api {
+	return &api{base: s.cfg.Server, token: creds.Token, userAgent: s.userAgent(), http: s.http}
+}
+
+// userAgent names Sidekick to the site with its version and system, and the addon of the first Forever install that
+// has it, so the site's owners see that the updates reach everyone (the site's /tools):
+// "ChronicleSidekick/0.34.0 (windows; amd64) ChainReactionCompanion/1.13.0". A development copy of the addon (a link
+// or a git checkout) has the comment "(dev)"; the addon's product has no version when no install has the addon, or
+// its toc none. A development build of Sidekick names itself without a version. Read anew for every pass: an update of
+// the addon shows on the site within a minute.
+func (s *Service) userAgent() string {
 	ua := "ChronicleSidekick"
 	if s.cfg.Version != "" {
 		ua += "/" + s.cfg.Version
 	}
-	return &api{base: s.cfg.Server, token: creds.Token, userAgent: ua, http: s.http}
+	ua += " (" + runtime.GOOS + "; " + runtime.GOARCH + ") ChainReactionCompanion/"
+	if s.cfg.Installs == nil {
+		return ua
+	}
+	for _, dir := range s.cfg.Installs() {
+		if in, ok := addon.Find(dir); ok {
+			ua += in.Version
+			if in.Dev {
+				ua += " (dev)"
+			}
+			break
+		}
+	}
+	return ua
 }
 
 // passResult collects what the features did in one pass, applied to the
