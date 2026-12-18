@@ -45,6 +45,7 @@ func (a *app) lootFeatures() crloot.Features {
 		Bank:     !slices.Contains(off, crloot.FeatureBank),
 		Calendar: !slices.Contains(off, crloot.FeatureCalendar),
 		Events:   !slices.Contains(off, crloot.FeatureEvents),
+		GameData: !slices.Contains(off, crloot.FeatureGameData),
 	}
 }
 

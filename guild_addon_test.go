@@ -1,6 +1,8 @@
 package main
 
 import (
+	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"testing"
@@ -8,7 +10,30 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Danpiel/cr-sidekick/internal/addon"
+	"github.com/Danpiel/cr-sidekick/internal/crloot"
+	"github.com/Danpiel/cr-sidekick/internal/store"
 )
+
+// Settings written before the game data switch existed keep only the switches that were off, so game data reads as
+// on; turned off, it stays off.
+func TestGameDataSwitchIsOnForOlderSettings(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "state.json")
+	require.NoError(t, os.WriteFile(path, []byte(`{"cr_features_off":["bank"],"language":"ru"}`), 0o644))
+	st, err := store.Open(path)
+	require.NoError(t, err)
+	a := &app{store: st, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	want := crloot.AllFeatures()
+	want.Bank = false
+	require.Equal(t, want, a.lootFeatures())
+	require.True(t, a.lootFeatures().GameData)
+
+	a.SetFeature(crloot.FeatureGameData, false)
+	reopened, err := store.Open(path)
+	require.NoError(t, err)
+	require.ElementsMatch(t, []string{crloot.FeatureBank, crloot.FeatureGameData}, reopened.Get().CRFeaturesOff)
+	require.False(t, (&app{store: reopened}).lootFeatures().GameData)
+}
 
 // The automatic update takes only folders with an older addon: not the current one, a development copy (a git
 // checkout) or a folder without the addon.

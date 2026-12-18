@@ -153,7 +153,7 @@ type Guild struct {
 
 // Feature is one thing the bridge carries, with its switch and what it moved last.
 type Feature struct {
-	Key   string // loot, roster, bank, calendar, events
+	Key   string // loot, roster, bank, calendar, events, gamedata
 	On    bool
 	At    time.Time // when data last moved; zero when never
 	Count int

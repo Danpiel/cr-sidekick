@@ -76,6 +76,12 @@ type fakeSite struct {
 	killStatus  int // 0 means 200
 	killVerdict func(BossKill) Result
 	noKills     bool
+
+	// The game data upload (gamedata_test.go): every request as it came, and
+	// the answer; without gameAnswer the site is one from before game data
+	// (404).
+	gameRequests []gameDataRequest
+	gameAnswer   func(body map[string]any) (int, any)
 }
 
 func newFakeSite(t *testing.T) *fakeSite {
@@ -331,6 +337,18 @@ func newFakeSite(t *testing.T) *fakeSite {
 			}
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"results": results})
+	}))
+	mux.HandleFunc("POST /api/gamedata", auth(func(w http.ResponseWriter, r *http.Request) {
+		req := readGameDataRequest(t, r)
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.gameRequests = append(f.gameRequests, req)
+		if f.gameAnswer == nil {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "not_found"})
+			return
+		}
+		status, answer := f.gameAnswer(req.body)
+		writeJSON(w, status, answer)
 	}))
 	f.srv = httptest.NewServer(mux)
 	t.Cleanup(f.srv.Close)
@@ -961,7 +979,7 @@ func TestStatusLabels(t *testing.T) {
 	require.Equal(t, ReasonOffline, reason)
 	require.Empty(t, detail)
 
-	require.Equal(t, Features{true, true, true, true, true}, AllFeatures())
+	require.Equal(t, Features{true, true, true, true, true, true}, AllFeatures())
 	for _, name := range FeatureNames {
 		require.True(t, AllFeatures().On(name), name)
 		require.False(t, Features{}.On(name), name)

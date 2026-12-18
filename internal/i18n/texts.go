@@ -120,6 +120,8 @@ var en = map[string]string{
 	"feature.calendar.desc": "Guild events and announcements from the in-game calendar.",
 	"feature.events":        "Upcoming events",
 	"feature.events.desc":   "Raids and events planned on the site for the next two weeks, shown in game.",
+	"feature.gamedata":      "Game data",
+	"feature.gamedata.desc": "Shares the loot, vendors, trainers, quests and recipes the addon sees, without names, as public MIT data for the LibForever* libraries.",
 	"unit.loot.one":         "award",
 	"unit.loot.many":        "awards",
 	"unit.roster.one":       "change",
@@ -130,6 +132,8 @@ var en = map[string]string{
 	"unit.calendar.many":    "events",
 	"unit.events.one":       "event",
 	"unit.events.many":      "events",
+	"unit.gamedata.one":     "record",
+	"unit.gamedata.many":    "records",
 
 	"addon.title":       "Guild addon in game",
 	"addon.text":        "Chain Reaction Companion carries soft reserves into the game and records loot, raid changes, raid signups, roster, bank and calendar for the site.",
@@ -253,6 +257,8 @@ var en = map[string]string{
 	"note.calendar_uploaded.one":    "calendar event sent",
 	"note.calendar_uploaded.many":   "calendar events sent",
 	"note.calendar_stale":           "the site already had a newer calendar",
+	"note.gamedata_uploaded.one":    "game data record sent",
+	"note.gamedata_uploaded.many":   "game data records sent",
 
 	// Guild sync notifications (crloot.Notice*)
 	"notice.title":               "Guild sync",
@@ -377,6 +383,8 @@ var ru = map[string]string{
 	"feature.calendar.desc": "События и объявления гильдии из игрового календаря.",
 	"feature.events":        "Ближайшие события",
 	"feature.events.desc":   "Рейды и события, запланированные на сайте на две недели вперёд, видны в игре.",
+	"feature.gamedata":      "Данные игры",
+	"feature.gamedata.desc": "Передаёт лут, продавцов, тренеров, задания и рецепты, которые видит аддон, без имён, как открытые данные (MIT) для библиотек LibForever*.",
 	"unit.loot.one":         "выдача",
 	"unit.loot.few":         "выдачи",
 	"unit.loot.many":        "выдач",
@@ -392,6 +400,9 @@ var ru = map[string]string{
 	"unit.events.one":       "событие",
 	"unit.events.few":       "события",
 	"unit.events.many":      "событий",
+	"unit.gamedata.one":     "запись",
+	"unit.gamedata.few":     "записи",
+	"unit.gamedata.many":    "записей",
 
 	"addon.title":       "Аддон гильдии в игре",
 	"addon.text":        "Chain Reaction Companion переносит софт-резервы в игру и записывает лут, изменения рейдов, записи на рейды, состав, банк и календарь для сайта.",
@@ -525,6 +536,9 @@ var ru = map[string]string{
 	"note.calendar_uploaded.few":    "события календаря отправлены",
 	"note.calendar_uploaded.many":   "событий календаря отправлено",
 	"note.calendar_stale":           "на сайте уже был более свежий календарь",
+	"note.gamedata_uploaded.one":    "запись данных игры отправлена",
+	"note.gamedata_uploaded.few":    "записи данных игры отправлены",
+	"note.gamedata_uploaded.many":   "записей данных игры отправлено",
 
 	// Guild sync notifications (crloot.Notice*)
 	"notice.title":               "Синхронизация гильдии",

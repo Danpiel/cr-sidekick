@@ -173,6 +173,7 @@ func demo(lang string, now time.Time) ui.State {
 				{Key: "bank", On: true, At: now.Add(-26 * time.Hour), Count: 37},
 				{Key: "calendar", On: true, At: now.Add(-2 * time.Hour), Count: 5},
 				{Key: "events", On: false},
+				{Key: "gamedata", On: true, At: now.Add(-7 * time.Minute), Count: 1284, Note: "gamedata_uploaded"},
 			},
 			AddonLatest: "1.3.0",
 			AddonAuto:   true,

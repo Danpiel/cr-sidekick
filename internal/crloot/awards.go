@@ -124,8 +124,13 @@ type savedFile struct {
 	orders    []GameOrder
 	kills     []BossKill
 	guild     GuildData
-	ok        bool   // the cached data is from the current size and time
-	failed    string // the size/time whose read failure was logged
+	// game holds the game data buckets, made for the install gameEnv names
+	// ("" when they were left out: the switch is off or the install is not
+	// WoW Forever's).
+	game    []gameBucket
+	gameEnv string
+	ok      bool   // the cached data is from the current size and time
+	failed  string // the size/time whose read failure was logged
 }
 
 // savedVariablesPaths lists the addon's SavedVariables file in each account of an install,

@@ -264,3 +264,40 @@ func TestStandardRoots(t *testing.T) {
 	// Cached: a second call answers the same.
 	require.Equal(t, roots, wowdir.StandardRoots())
 }
+
+func TestForeverVersion(t *testing.T) {
+	t.Parallel()
+	// The Battle.net .build.info beside the flavor folders, as WoW Forever's
+	// launcher writes it (with CRLF endings): one row per product.
+	const buildInfo = "Branch!STRING:0|Active!DEC:1|Build Key!HEX:16|Version!STRING:0|KeyRing!HEX:16|Product!STRING:0\r\n" +
+		"eu|1|8974db196b2e67b4609f41ce1a88f552|11.0.7.58046||wow\r\n" +
+		"eu|0|00000000000000000000000000000000|1.59.0.70000||wowf\r\n" +
+		"eu|1|8974db196b2e67b4609f41ce1a88f552|1.60.1.71542||wowf\r\n"
+	root := filepath.Join(t.TempDir(), "World of Warcraft")
+	forever := writeFlavor(t, root, "_forever_", "wowf")
+	retail := writeFlavor(t, root, "_retail_", "wow")
+	unnamed := writeFlavor(t, root, "_unnamed_", "")
+	require.NoError(t, os.WriteFile(filepath.Join(root, ".build.info"), []byte(buildInfo), 0o644))
+
+	version, ok := wowdir.ForeverVersion(forever)
+	require.True(t, ok)
+	require.Equal(t, "1.60.1.71542", version, "the active wowf row")
+	for _, dir := range []string{retail, unnamed, root, t.TempDir()} {
+		_, ok := wowdir.ForeverVersion(dir)
+		require.False(t, ok, "%s is not WoW Forever", dir)
+	}
+
+	// Without a wowf row, or without a Product column, the version is unknown.
+	require.NoError(t, os.WriteFile(filepath.Join(root, ".build.info"), []byte("Active!DEC:1|Version!STRING:0|Product!STRING:0\n1|11.0.7.58046|wow\n"), 0o644))
+	_, ok = wowdir.ForeverVersion(forever)
+	require.False(t, ok)
+	require.NoError(t, os.WriteFile(filepath.Join(root, ".build.info"), []byte("Active!DEC:1|Version!STRING:0\n1|1.60.1.71542\n"), 0o644))
+	_, ok = wowdir.ForeverVersion(forever)
+	require.False(t, ok)
+
+	// A .build.info in the flavor folder itself counts too.
+	require.NoError(t, os.WriteFile(filepath.Join(forever, ".build.info"), []byte("Version!STRING:0|Product!STRING:0\n1.61.0.72000|wowf\n"), 0o644))
+	version, ok = wowdir.ForeverVersion(forever)
+	require.True(t, ok)
+	require.Equal(t, "1.61.0.72000", version)
+}

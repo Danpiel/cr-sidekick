@@ -16,25 +16,28 @@ const (
 	FeatureBank     = "bank"     // guild bank tabs, money and log, to the site
 	FeatureCalendar = "calendar" // the in-game guild calendar, to the site
 	FeatureEvents   = "events"   // the site's upcoming events, to the game
+	FeatureGameData = "gamedata" // what the addon sees of the game, to the site for the LibForever* libraries
 )
 
 // FeatureNames lists the features in display order.
-var FeatureNames = []string{FeatureLoot, FeatureRoster, FeatureBank, FeatureCalendar, FeatureEvents}
+var FeatureNames = []string{FeatureLoot, FeatureRoster, FeatureBank, FeatureCalendar, FeatureEvents, FeatureGameData}
 
 // Features are the guild sync's switches. Sidekick writes them into
 // LootSync.lua, so the addon can skip capturing what is off, and never uploads
-// a switched-off feature.
+// a switched-off feature. The app keeps the switches that are off, so a
+// feature added later (GameData) is on for settings written before it.
 type Features struct {
 	Loot     bool `json:"loot"`
 	Roster   bool `json:"roster"`
 	Bank     bool `json:"bank"`
 	Calendar bool `json:"calendar"`
 	Events   bool `json:"events"`
+	GameData bool `json:"gamedata"`
 }
 
 // AllFeatures has every feature on, the default.
 func AllFeatures() Features {
-	return Features{Loot: true, Roster: true, Bank: true, Calendar: true, Events: true}
+	return Features{Loot: true, Roster: true, Bank: true, Calendar: true, Events: true, GameData: true}
 }
 
 // On reports whether the named feature is on; unknown names are off.
@@ -50,6 +53,8 @@ func (f Features) On(name string) bool {
 		return f.Calendar
 	case FeatureEvents:
 		return f.Events
+	case FeatureGameData:
+		return f.GameData
 	}
 	return false
 }
@@ -60,7 +65,7 @@ type FeatureStatus struct {
 	At time.Time
 	// Count is how much moved then, as Note says: awards uploaded, raids or
 	// events written to the game, roster changes uploaded, bank tabs plus log
-	// entries uploaded, calendar events uploaded.
+	// entries uploaded, calendar events uploaded, game data records stored.
 	Count int
 	// Note says what moved: one of the Note* constants.
 	Note string
@@ -83,6 +88,7 @@ const (
 	NoteBankStale         = "bank_stale"          // bank: as bank_uploaded, but the site already had newer tabs
 	NoteCalendarUploaded  = "calendar_uploaded"   // calendar: Count events in the uploaded calendar
 	NoteCalendarStale     = "calendar_stale"      // calendar: the site already had a newer read
+	NoteGameDataUploaded  = "gamedata_uploaded"   // gamedata: Count records in the game data buckets the site stored
 )
 
 // Reasons: the machine-readable problems and outcomes in Status.Message and

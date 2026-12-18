@@ -132,10 +132,11 @@ type savedData struct {
 	orders    []GameOrder
 	kills     []BossKill
 	guild     GuildData
+	gameData  *Table // ChainReactionCompanionGameData, nil when the file has none
 }
 
 // decodeSaved reads the loot awards, the raid edits, the signups, craft orders
-// and boss kills taken in game and the guild data of one file.
+// and boss kills taken in game, the guild data and the game data of one file.
 func decodeSaved(src []byte) (savedData, error) {
 	globals, err := DecodeSavedVariables(src)
 	if err != nil {
@@ -145,8 +146,9 @@ func decodeSaved(src []byte) (savedData, error) {
 	if !ok {
 		return savedData{}, errNoDB
 	}
+	gameData, _ := globals[gameDataGlobal].(*Table)
 	return savedData{awards: awardsFromDB(db), raidEdits: raidEditsFromDB(db), signups: signupsFromDB(db), orders: ordersFromDB(db),
-		kills: killsFromDB(db), guild: guildFromDB(db)}, nil
+		kills: killsFromDB(db), guild: guildFromDB(db), gameData: gameData}, nil
 }
 
 func guildFromDB(db *Table) GuildData {
@@ -252,6 +254,7 @@ type savedScan struct {
 	bankLog   map[string]BankLogEntry
 	banks     map[string]*BankSnapshot     // by guild
 	calendars map[string]*CalendarSnapshot // by guild
+	game      map[string]gameBucket        // by ledger key
 }
 
 // mergeSaved merges every file's data. Of the same uid the newest version
@@ -261,7 +264,7 @@ type savedScan struct {
 func mergeSaved(files map[string]*savedFile) savedScan {
 	out := savedScan{
 		awards: mergeAwards(files), raidEdits: mergeRaidEdits(files), signups: mergeSignups(files), orders: mergeOrders(files),
-		kills:  mergeKills(files),
+		kills: mergeKills(files), game: mergeGameData(files),
 		roster: map[string]RosterEvent{}, bankLog: map[string]BankLogEntry{},
 		banks: map[string]*BankSnapshot{}, calendars: map[string]*CalendarSnapshot{},
 	}

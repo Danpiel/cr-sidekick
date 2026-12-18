@@ -3,8 +3,10 @@
 // ChainReactionCompanion, ChronicleCompanionForever before the rename): the site's
 // reserves and upcoming events go into the addon's LootSync.lua, and the loot
 // awards, roster changes, guild bank and guild calendar the addon saves go
-// back to the site. It has its own sign-in, separate from Chronicle's. The
-// contracts are docs/cr-loot-sync.md and docs/cr-guild-sync.md.
+// back to the site, as does the game data the addon records for the
+// LibForever* libraries. It has its own sign-in, separate from Chronicle's. The
+// contracts are docs/cr-loot-sync.md, docs/cr-guild-sync.md and
+// docs/cr-gamedata.md.
 //
 // Every text it hands to the UI is machine-readable English (State, Reason*,
 // Note*, Notice kinds); the UI words it in its own language.
@@ -73,10 +75,11 @@ type Keychain struct {
 // Ledger persists what the site last answered for, so restarts do not resend:
 // per loot award uid the award's fingerprint, under keys starting with
 // "raidedit:", "signup:", "order:" and "kill:" those of the raid edits, the
-// signups, the craft order records and the boss kills taken in game, and, under
+// signups, the craft order records and the boss kills taken in game, under
 // keys starting with "guild:", the guild data (roster and bank log
-// fingerprints, the At of the last bank and calendar per guild). Next to it,
-// the upload times LootSync.lua reports (Uploaded).
+// fingerprints, the At of the last bank and calendar per guild), and under
+// keys starting with "gamedata:" the game data buckets' hashes and times.
+// Next to it, the upload times LootSync.lua reports (Uploaded).
 type Ledger interface {
 	Load(server string) map[string]string
 	Save(server string, sent map[string]string) error
@@ -163,6 +166,13 @@ type Service struct {
 	ordersMissing bool
 	// killsMissing is the same for the boss kills upload.
 	killsMissing bool
+	// The game data upload: when each bucket was last tried in this run (its
+	// ten minutes count from then, too), when to ask a site that had no game
+	// data API again, whether that was logged, and the notices logged once.
+	gameTried   map[string]time.Time
+	gameRetry   time.Time
+	gameMissing bool
+	gameLogged  map[string]bool
 }
 
 // New loads the saved sign-in and returns an idle Service; call Run.
@@ -404,8 +414,8 @@ func (s *Service) pass(ctx context.Context, c *api, f Features, pr *passResult) 
 		return first
 	}
 	var scan savedScan
-	if f.Loot || f.Roster || f.Bank || f.Calendar {
-		scan = s.scanSaved()
+	if f.Loot || f.Roster || f.Bank || f.Calendar || f.GameData {
+		scan = s.scanSaved(f)
 	}
 	if f.Loot {
 		if err := s.syncAwards(ctx, c, scan, pr); err != nil && (first == nil || authError(err)) {
@@ -461,6 +471,11 @@ func (s *Service) pass(ctx context.Context, c *api, f Features, pr *passResult) 
 	}
 	if err := s.syncGuild(ctx, c, f, scan, pr); err != nil {
 		return err // 401 or 403
+	}
+	if f.GameData {
+		if err := s.syncGameData(ctx, c, scan, pr); err != nil {
+			return err // 401 or 403
+		}
 	}
 	// New upload times: rewrite LootSync.lua from the last answer, so the
 	// next /reload shows them.
@@ -654,11 +669,16 @@ func (s *Service) writeFiles() (current int, first error) {
 }
 
 // scanSaved reads the SavedVariables files whose size or time changed and
-// merges every file's data.
-func (s *Service) scanSaved() savedScan {
+// merges every file's data. With the game data switch on, a WoW Forever
+// install's files give their game data buckets too.
+func (s *Service) scanSaved(f Features) savedScan {
 	complete := true
 	seen := map[string]bool{}
 	for _, dir := range s.cfg.Installs() {
+		var game *gameInstall
+		if f.GameData {
+			game = s.gameInstallOf(dir)
+		}
 		paths, ok := savedVariablesPaths(dir)
 		if !ok {
 			complete = false
@@ -672,7 +692,7 @@ func (s *Service) scanSaved() savedScan {
 		}
 		for _, path := range paths {
 			seen[path] = true
-			if !s.readSaved(path) {
+			if !s.readSaved(path, game) {
 				complete = false
 			}
 		}
@@ -689,8 +709,10 @@ func (s *Service) scanSaved() savedScan {
 
 // readSaved refreshes one file's cached data. A file that cannot be read or
 // decoded (WoW may be writing it) keeps its last data and is read again on
-// the next pass.
-func (s *Service) readSaved(path string) bool {
+// the next pass. game is the install's part of the game data, nil to leave
+// the game data out; when it changes (the switch, the game's or the addon's
+// version), the file is read again as when the file itself changed.
+func (s *Service) readSaved(path string, game *gameInstall) bool {
 	f := s.files[path]
 	if f == nil {
 		f = &savedFile{}
@@ -701,7 +723,7 @@ func (s *Service) readSaved(path string) bool {
 		f.ok = false
 		return false
 	}
-	if f.ok && f.size == info.Size() && f.modTime.Equal(info.ModTime()) {
+	if f.ok && f.size == info.Size() && f.modTime.Equal(info.ModTime()) && f.gameEnv == game.env() {
 		return true
 	}
 	body, err := os.ReadFile(path)
@@ -717,11 +739,12 @@ func (s *Service) readSaved(path string) bool {
 		}
 		return false
 	}
+	gameBuckets := s.readGameData(path, d.gameData, game, f.game)
 	*f = savedFile{size: info.Size(), modTime: info.ModTime(), awards: d.awards, raidEdits: d.raidEdits, signups: d.signups, orders: d.orders,
-		kills: d.kills, guild: d.guild, ok: true}
+		kills: d.kills, guild: d.guild, game: gameBuckets, gameEnv: game.env(), ok: true}
 	s.cfg.Logger.Info("read addon SavedVariables", "path", path, "awards", len(d.awards), "raid_edits", len(d.raidEdits),
 		"signups", len(d.signups), "orders", len(d.orders), "kills", len(d.kills), "roster", len(d.guild.Roster), "bank_log", len(d.guild.BankLog),
-		"bank", d.guild.Bank != nil, "calendar", d.guild.Calendar != nil)
+		"bank", d.guild.Bank != nil, "calendar", d.guild.Calendar != nil, "game_buckets", len(gameBuckets))
 	return true
 }
 
@@ -882,7 +905,8 @@ func (s *Service) syncAwards(ctx context.Context, c *api, scan savedScan, pr *pa
 	if scan.complete { // forget uids no file has any more
 		for uid := range sent {
 			if strings.HasPrefix(uid, guildKeyPrefix) || strings.HasPrefix(uid, raidEditKeyPrefix) ||
-				strings.HasPrefix(uid, signupKeyPrefix) || strings.HasPrefix(uid, orderKeyPrefix) || strings.HasPrefix(uid, killKeyPrefix) {
+				strings.HasPrefix(uid, signupKeyPrefix) || strings.HasPrefix(uid, orderKeyPrefix) || strings.HasPrefix(uid, killKeyPrefix) ||
+				strings.HasPrefix(uid, gameDataKeyPrefix) {
 				continue // not an award's: the other parts forget their own
 			}
 			if _, ok := awards[uid]; !ok {

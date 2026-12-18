@@ -11,7 +11,7 @@ site ◀──POST /api/…─────── Sidekick ◀──SavedVariable
 This extends [cr-loot-sync.md](cr-loot-sync.md): the same officer sign-in (Bearer token from the device flow),
 the same `LootSync.lua` and the same SavedVariables file. Everything here is additive; `version` stays 1.
 
-Five features can be switched on and off in Sidekick's settings window (all on by default). Sidekick writes the
+Six features can be switched on and off in Sidekick's settings window (all on by default). Sidekick writes the
 switches into `LootSync.lua` so the addon can skip capturing what is switched off, and never uploads a switched-off
 feature:
 
@@ -22,6 +22,7 @@ feature:
 | `bank`     | game → site | guild bank tabs' contents, money and transaction log                    |
 | `calendar` | game → site | the in-game guild calendar (guild events and announcements)             |
 | `events`   | site → game | upcoming site events, which an officer can add to the in-game calendar  |
+| `gamedata` | game → site | what the addon sees of the game, for the LibForever* libraries (cr-gamedata.md) |
 
 Only data of the site's own guild is accepted: every upload carries the guild name as the game shows it, and the
 site rejects a request whose `guild` is not its guild (`{"error":"wrong_guild"}`, HTTP 422).
@@ -117,7 +118,7 @@ Answer: `{"status": "updated|stale", "events": 3}`.
 ```lua
 ChronicleLootSync = {
 	version = 1, site = "…", guild = "…", generated = 1796413531,
-	features = { loot = true, roster = true, bank = true, calendar = true, events = true },
+	features = { loot = true, roster = true, bank = true, calendar = true, events = true, gamedata = true },
 	uploaded = { awards = 1796413531, roster = 1796413531, bank = 1796410020, calendar = 0, raids = 0, signups = 0, orders = 0, kills = 0 },
 	raids = { … },
 	events = {

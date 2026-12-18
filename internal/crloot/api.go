@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 )
 
 // MaxAwardsPerRequest is the most awards one POST /api/loot/awards takes.
@@ -114,8 +115,12 @@ func statusError(resp *http.Response, body []byte) error {
 	var e struct {
 		Error   string `json:"error"`
 		Message string `json:"message"`
+		Reason  string `json:"reason"` // the game data API's word for it
 	}
 	_ = json.Unmarshal(body, &e)
+	if e.Message == "" {
+		e.Message = e.Reason
+	}
 	return &HTTPError{Status: resp.StatusCode, Code: e.Error, Message: e.Message}
 }
 
@@ -194,6 +199,38 @@ func (c *api) postJSON(ctx context.Context, path string, body, out any) error {
 		return fmt.Errorf("%w: %v", errBadResponse, err)
 	}
 	return nil
+}
+
+// postGzipped posts a gzipped JSON body (Content-Encoding: gzip) and decodes a
+// 200 answer into out.
+func (c *api) postGzipped(ctx context.Context, path string, gz []byte, out any) error {
+	header := http.Header{}
+	header.Set("Content-Type", "application/json")
+	header.Set("Content-Encoding", "gzip")
+	resp, answer, err := c.do(ctx, http.MethodPost, path, gz, header)
+	if err != nil {
+		return err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return statusError(resp, answer)
+	}
+	if err := json.Unmarshal(answer, out); err != nil {
+		return fmt.Errorf("%w: %v", errBadResponse, err)
+	}
+	return nil
+}
+
+// withTimeout is c with at least d for a whole request, for uploads larger
+// than the client's timeout allows on a slow line.
+func (c *api) withTimeout(d time.Duration) *api {
+	if c.http.Timeout == 0 || c.http.Timeout >= d {
+		return c
+	}
+	client := *c.http
+	client.Timeout = d
+	out := *c
+	out.http = &client
+	return &out
 }
 
 func (c *api) postAwards(ctx context.Context, awards []Award) ([]Result, error) {

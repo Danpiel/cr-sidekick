@@ -71,7 +71,7 @@ func TestRenderLootSyncMatchesContract(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, string(guildDoc), uploadedLine, "the uploaded sample of cr-guild-sync.md")
 	want = strings.Replace(want, "\tgenerated = 1764850000,\n",
-		"\tgenerated = 1764850000,\n\tfeatures = { loot = true, roster = true, bank = true, calendar = true, events = true },\n"+uploadedLine, 1)
+		"\tgenerated = 1764850000,\n\tfeatures = { loot = true, roster = true, bank = true, calendar = true, events = true, gamedata = true },\n"+uploadedLine, 1)
 	want = strings.Replace(want, "\tcrafts = {\n", "\tevents = {},\n\tcrafts = {\n", 1)
 	require.Equal(t, want, string(got))
 	require.NotContains(t, string(got), "\r")
@@ -108,7 +108,7 @@ func TestRenderLootSyncEventsAndFeatures(t *testing.T) {
 	up := Uploaded{Awards: 10, Roster: 20, Bank: 30, Calendar: 40, Raids: 50, Signups: 60}
 	got, sum := RenderLootSync("https://cr.danpiel.net", sync, AllFeatures(), up)
 	text := string(got)
-	require.Contains(t, text, "\tfeatures = { loot = true, roster = true, bank = true, calendar = true, events = true },\n"+
+	require.Contains(t, text, "\tfeatures = { loot = true, roster = true, bank = true, calendar = true, events = true, gamedata = true },\n"+
 		"\tuploaded = { awards = 10, roster = 20, bank = 30, calendar = 40, raids = 50, signups = 60, orders = 0, kills = 0 },\n\traids = {\n")
 	require.Contains(t, text, "\t},\n"+
 		"\tevents = {\n"+
@@ -126,6 +126,7 @@ func TestRenderLootSyncEventsAndFeatures(t *testing.T) {
 	require.Equal(t, false, event.Get("calendar"))
 	require.Equal(t, 18.0, event.Get("signups"))
 	require.Equal(t, true, root.Get("features").(*Table).Get("bank"))
+	require.Equal(t, true, root.Get("features").(*Table).Get("gamedata"))
 	require.Equal(t, 30.0, root.Get("uploaded").(*Table).Get("bank"))
 
 	path := filepath.Join(t.TempDir(), LootSyncFile)
@@ -133,7 +134,7 @@ func TestRenderLootSyncEventsAndFeatures(t *testing.T) {
 	runLua(t, "dofile("+luaString(path)+")\n"+`local s = ChronicleLootSync
 assert(s.version == 1 and s.guild == "Chain Reaction")
 assert(s.features.loot == true and s.features.roster == true and s.features.bank == true)
-assert(s.features.calendar == true and s.features.events == true)
+assert(s.features.calendar == true and s.features.events == true and s.features.gamedata == true)
 assert(s.uploaded.awards == 10 and s.uploaded.roster == 20 and s.uploaded.bank == 30 and s.uploaded.calendar == 40)
 assert(s.uploaded.raids == 50 and s.uploaded.signups == 60)
 assert(#s.raids == 1 and s.raids[1].items[18814].name == "Choker of the Fire Lord")
@@ -154,13 +155,13 @@ print("ok")
 	got, offSum := RenderLootSync("https://cr.danpiel.net", sync, off, up)
 	require.NotEqual(t, sum, offSum)
 	require.Contains(t, string(got),
-		"\tfeatures = { loot = false, roster = true, bank = false, calendar = false, events = false },\n"+
+		"\tfeatures = { loot = false, roster = true, bank = false, calendar = false, events = false, gamedata = false },\n"+
 			"\tuploaded = { awards = 0, roster = 20, bank = 0, calendar = 0, raids = 0, signups = 0, orders = 0, kills = 0 },\n\traids = {},\n\tevents = {},\n\tcrafts = {\n")
 	require.Contains(t, string(got), "\torders = {\n\t\t{ id = 42,", "the crafts catalog and the orders are not part of the loot switch")
 	require.Equal(t, offSum, LootSyncSHA256(nil, nil, off, Uploaded{Roster: 20}, sync.Crafts, sync.Orders))
 	require.NoError(t, os.WriteFile(path, got, 0o644))
 	runLua(t, "dofile("+luaString(path)+")\n"+`local s = ChronicleLootSync
-assert(s.features.loot == false and s.features.roster == true and s.features.events == false)
+assert(s.features.loot == false and s.features.roster == true and s.features.events == false and s.features.gamedata == false)
 assert(s.uploaded.awards == 0 and s.uploaded.roster == 20 and s.uploaded.raids == 0 and s.uploaded.signups == 0)
 assert(next(s.raids) == nil and next(s.events) == nil)
 print("ok")

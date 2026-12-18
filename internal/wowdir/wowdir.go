@@ -125,6 +125,75 @@ func flavorProduct(dir string) (product string, ok bool) {
 	return product, true
 }
 
+// ForeverVersion is the version of the WoW Forever client in a flavor folder,
+// such as "1.60.1.71542": the folder's .flavor.info must name the product wowf,
+// and .build.info (in the folder or, as Battle.net installs it, in its parent)
+// gives the Version of its active wowf row. ok is false when the folder is not
+// WoW Forever's or its version cannot be read.
+func ForeverVersion(dir string) (version string, ok bool) {
+	if product, _ := flavorProduct(dir); product != foreverProduct {
+		return "", false
+	}
+	for _, buildInfo := range []string{
+		filepath.Join(dir, ".build.info"),
+		filepath.Join(filepath.Dir(dir), ".build.info"),
+	} {
+		f, err := os.Open(buildInfo)
+		if err != nil {
+			continue
+		}
+		version = readBuildInfoProductVersion(f, foreverProduct)
+		_ = f.Close()
+		if version != "" {
+			return version, true
+		}
+	}
+	return "", false
+}
+
+// readBuildInfoProductVersion returns the Version of the active row of
+// .build.info whose Product is product; "" when there is none, or the file
+// names no products.
+func readBuildInfoProductVersion(r io.Reader, product string) string {
+	scanner := bufio.NewScanner(r)
+	var header bool
+	activeIndex, versionIndex, productIndex := -1, -1, -1
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" {
+			continue
+		}
+		fields := strings.Split(line, "|")
+		if !header {
+			header = true
+			for i, field := range fields {
+				switch strings.TrimSpace(strings.SplitN(field, "!", 2)[0]) {
+				case "Active":
+					activeIndex = i
+				case "Version":
+					versionIndex = i
+				case "Product":
+					productIndex = i
+				}
+			}
+			if versionIndex < 0 || productIndex < 0 {
+				return ""
+			}
+			continue
+		}
+		if versionIndex >= len(fields) || productIndex >= len(fields) || strings.TrimSpace(fields[productIndex]) != product {
+			continue
+		}
+		if activeIndex >= 0 && (activeIndex >= len(fields) || strings.TrimSpace(fields[activeIndex]) != "1") {
+			continue
+		}
+		if version := strings.TrimSpace(fields[versionIndex]); version != "" {
+			return version
+		}
+	}
+	return ""
+}
+
 func detectedLogFormat(dir string) logformat.LogFormat {
 	// Forever identifies itself as wowf even when its directory is renamed.
 	// Check the product before shared .build.info, which may describe another client.

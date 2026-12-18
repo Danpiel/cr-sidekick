@@ -391,6 +391,7 @@ var featureDirs = map[string]string{
 	"bank":     "dir.toSite",
 	"calendar": "dir.toSite",
 	"events":   "dir.toGame",
+	"gamedata": "dir.toSite",
 }
 
 func (u *UI) featuresCard(gtx C, s State) D {
@@ -449,7 +450,7 @@ func (u *UI) featureRow(gtx C, L string, f Feature) D {
 
 // featureIcon is a rounded tile with the feature's initial glyph, gold when the feature is on.
 func (u *UI) featureIcon(gtx C, key string, on bool) D {
-	glyph := map[string]string{"loot": "SR", "roster": "R", "bank": "B", "calendar": "C", "events": "E"}[key]
+	glyph := map[string]string{"loot": "SR", "roster": "R", "bank": "B", "calendar": "C", "events": "E", "gamedata": "D"}[key]
 	sz := gtx.Dp(36)
 	bg, fg := colChip, colDim
 	if on {

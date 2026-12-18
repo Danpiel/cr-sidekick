@@ -148,7 +148,7 @@ func TestGuildFeaturesOff(t *testing.T) {
 	content, err := os.ReadFile(LootSyncPath(install))
 	require.NoError(t, err)
 	require.Contains(t, string(content),
-		"\tfeatures = { loot = false, roster = false, bank = false, calendar = false, events = false },\n"+
+		"\tfeatures = { loot = false, roster = false, bank = false, calendar = false, events = false, gamedata = false },\n"+
 			"\tuploaded = { awards = 0, roster = 0, bank = 0, calendar = 0, raids = 0, signups = 0, orders = 0, kills = 0 },\n\traids = {},\n\tevents = {},\n"+
 			"\tcrafts = { professions = {}, crafters = {}, recipes = {} },\n\torders = {},\n}\n")
 	st := h.svc.Status()

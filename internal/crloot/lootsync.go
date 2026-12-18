@@ -289,8 +289,8 @@ func RenderLootSync(server string, sync *SyncResponse, f Features, up Uploaded) 
 	fmt.Fprintf(&b, "\tsite = %s,\n", luaString(sync.Site))
 	fmt.Fprintf(&b, "\tguild = %s,\n", luaString(sync.Guild))
 	fmt.Fprintf(&b, "\tgenerated = %d,\n", sync.Generated)
-	fmt.Fprintf(&b, "\tfeatures = { loot = %t, roster = %t, bank = %t, calendar = %t, events = %t },\n",
-		f.Loot, f.Roster, f.Bank, f.Calendar, f.Events)
+	fmt.Fprintf(&b, "\tfeatures = { loot = %t, roster = %t, bank = %t, calendar = %t, events = %t, gamedata = %t },\n",
+		f.Loot, f.Roster, f.Bank, f.Calendar, f.Events, f.GameData)
 	fmt.Fprintf(&b, "\tuploaded = { awards = %d, roster = %d, bank = %d, calendar = %d, raids = %d, signups = %d, orders = %d, kills = %d },\n",
 		up.Awards, up.Roster, up.Bank, up.Calendar, up.Raids, up.Signups, up.Orders, up.Kills)
 	if len(raids) == 0 {

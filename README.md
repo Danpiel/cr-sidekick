@@ -110,6 +110,7 @@ reads it at login or /reload), and uploads what the addon saved in
 | Guild bank: tabs, gold and the bank log | game to site |
 | The in-game guild calendar | game to site |
 | Upcoming raids (with their signups and loot lists) and events from the site | site to game |
+| Game data: loot, creatures, vendors, trainers, quests and recipes the addon sees, without names, for the LibForever* libraries (WoW Forever installs only) | game to site |
 
 Each kind has its own switch on the **Guild sync** page (raid edits and signups go with loot); a switch that is off stops both the addon's collecting
 and the transfer on this computer. The guild master and officers connect from the same page; this sign-in is
@@ -125,8 +126,9 @@ Development copies (links, git checkouts) are never touched. Installing the rena
 is closed, Sidekick copies each account's `ChronicleCompanionForever.lua` (and `.lua.bak`) to
 `ChainReactionCompanion.lua` where that file does not exist yet: the game names the SavedVariables file after the
 folder, and the global inside, `ChronicleCompanionForeverDB`, kept its name. `-loot-server` or `CR_LOOT_URL` points
-it at another site for development. See [the loot sync contract](docs/cr-loot-sync.md) and
-[the guild sync contract](docs/cr-guild-sync.md) for the endpoints and file formats.
+it at another site for development. See [the loot sync contract](docs/cr-loot-sync.md),
+[the guild sync contract](docs/cr-guild-sync.md) and [the game data contract](docs/cr-gamedata.md) for the endpoints and
+file formats.
 
 ## Development
 
