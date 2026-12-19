@@ -168,6 +168,7 @@ func (a *app) buildState() ui.State {
 	if len(sites) > 0 {
 		s.Chronicle.Site = strings.Join(sites, ", ")
 	}
+	s.Sites = a.sites(l, st, status, s.Chronicle)
 	s.Guild = a.guildState(st)
 	return s
 }

@@ -34,6 +34,7 @@ import (
 	"github.com/Danpiel/cr-sidekick/internal/ui"
 	"github.com/Danpiel/cr-sidekick/internal/update"
 	"github.com/Danpiel/cr-sidekick/internal/upload"
+	"github.com/Danpiel/cr-sidekick/internal/wcl"
 	"github.com/Danpiel/cr-sidekick/internal/wowdir"
 )
 
@@ -91,6 +92,8 @@ type app struct {
 	flogsMsg     string // the last sign-in outcome, shown until the next attempt
 	// live streams the log the game writes to a live report on Forever Logs.
 	live *flive.Manager
+	// wcl sends the logs to Warcraft Logs through the Archon App.
+	wcl *wcl.Manager
 
 	authMu      sync.Mutex
 	token       *oauth2.Token

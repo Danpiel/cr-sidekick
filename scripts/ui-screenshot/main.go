@@ -131,6 +131,22 @@ func demo(lang string, now time.Time) ui.State {
 		AutoUpload: true,
 		LiveUpload: true,
 		ReportURL:  "https://foreverlogs.gg/reports/3228",
+		Sites: []ui.Site{
+			{
+				Key: "main", Name: "Forever Logs", Host: "foreverlogs.gg", On: true, State: ui.SiteLive,
+				Detail: i18n.T(lang, "site.live"), Mode: "live",
+				Modes:     []ui.Option{{Value: "live", Label: i18n.T(lang, "site.mode.live")}, {Value: "after", Label: i18n.T(lang, "site.mode.after")}},
+				ReportURL: "https://foreverlogs.gg/reports/3228",
+			},
+			{
+				Key: "warcraftlogs", Name: "Warcraft Logs", Host: "forever.warcraftlogs.com", Via: "Archon App",
+				Switch: true, On: true, State: ui.SiteUploading, Detail: i18n.T(lang, "site.wcl.uploading"),
+				Hint: i18n.T(lang, "site.wcl.hint"), Mode: "after",
+				Modes:     []ui.Option{{Value: "live", Label: i18n.T(lang, "site.mode.live")}, {Value: "after", Label: i18n.T(lang, "site.mode.after")}},
+				ReportURL: "https://forever.warcraftlogs.com/reports/aBcD1234", At: now.Add(-26 * time.Hour),
+				File: "WoWCombatLog-120526_201455.txt", Queued: 2,
+			},
+		},
 		Folders: []ui.Folder{
 			{
 				Path:    `E:\World of Warcraft\_forever_`,

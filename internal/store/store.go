@@ -85,6 +85,11 @@ type State struct {
 	// LiveUploadOff stops the live report: with it on, the log the game writes
 	// is streamed to Forever Logs during the game, not only uploaded at exit.
 	LiveUploadOff bool `json:"live_upload_off,omitempty"`
+	// WarcraftLogsOn sends WoW Forever logs to Warcraft Logs too, through its Archon App.
+	WarcraftLogsOn bool `json:"warcraftlogs_on,omitempty"`
+	// WarcraftLogsMode is when they go there: "live" during the game, or after it (the
+	// default when empty).
+	WarcraftLogsMode string `json:"warcraftlogs_mode,omitempty"`
 	// CRFeaturesOff lists the guild sync features (crloot.Feature*) switched
 	// off on this computer; every other feature is on.
 	CRFeaturesOff []string `json:"cr_features_off,omitempty"`

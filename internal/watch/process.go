@@ -186,3 +186,6 @@ func underAny(path string, dirs []string) bool {
 
 // systemProcs is the real process table. The type, List and Exists are per-OS
 // (process_*.go).
+
+// SystemProcs is the real process table, for callers that look for other programs than the game.
+func SystemProcs() Procs { return &systemProcs{} }

@@ -190,9 +190,11 @@ func run() error {
 	if *server != "" {
 		a.uploadOverride = tn.BaseURL
 	}
+	a.wcl = a.newWarcraftLogs(tn.Layout)
 	a.live = a.newLive(tn.Layout)
 	if !*stateDebug {
 		go a.live.Run(ctx)
+		go a.wcl.Run(ctx)
 	}
 	games := map[string]*watch.Game{}
 	runningInstall := func(ctx context.Context, install wowdir.Install) bool {
@@ -215,6 +217,7 @@ func run() error {
 		Token:                  a.engineToken,
 		Service:                a.serviceName,
 		Upload: func(ctx context.Context, _ string, req engine.UploadRequest) (upload.Result, error) {
+			a.offerWarcraftLogs(req)
 			if req.BaseURL == flogs.BaseURL {
 				return a.uploadForeverLogs(ctx, req)
 			}

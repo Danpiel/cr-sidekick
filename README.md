@@ -49,7 +49,7 @@ log site, the default) or **Chronicle**. With Forever Logs:
 - Every combat log becomes one public report, named after the guild (or "WoW Forever") and the time the log was
   started. The site has no appending, so each log is sent whole, gzipped (the site takes up to 100 MB), when the game
   closes or on Upload now.
-- **Live report on Forever Logs** (on by default) streams the log while the game runs, so a raid is on the site as it
+- **Live** (the site's choice in **Where the logs go**, on by default) streams the log while the game runs, so a raid is on the site as it
   happens. A live report opens once the newest log of a running WoW Forever client grows and holds a fight
   (damage or a miss), takes the new whole lines every five seconds as gzipped segments of up to 4 MB (the site's own
   Uploader contract: `/api/live/start`, `/segment`, `/heartbeat` every 30 seconds, `/finalize`), and closes when the
@@ -64,6 +64,34 @@ log site, the default) or **Chronicle**. With Forever Logs:
   picked, and "Personal log" files them under no guild.
 - Only WoW Forever logs are sent; other clients' logs need Chronicle. Chronicle's extras for WoW Forever (the
   collections artifact and the status Sidekick reports to Chronicle) are off while Forever Logs is chosen.
+
+## Warcraft Logs
+
+The **Where the logs go** card on the Combat logs page lists every site a log goes to, with what is happening at each
+(waiting, live, uploading, uploaded, failed), the log in hand and a button for its report. Each site has its own
+**Live / After the game** choice. Forever Logs or Chronicle is the main site; **Warcraft Logs**
+(forever.warcraftlogs.com) is a second one with its own switch, so a WoW Forever log goes to both.
+
+Warcraft Logs has no upload API and takes logs only from its own client, the
+[Archon App](https://github.com/RPGLogs/Uploaders-archon/releases/latest). Sidekick does not talk to the site: it starts
+Archon with its command line and follows Archon's log file.
+
+- **Sign-in** is Archon's: sign in to Warcraft Logs in the Archon App once, choose **World of Warcraft: Forever**
+  there, and the guild and who sees the reports. Sidekick never sees the password. If Archon is signed out when
+  Sidekick starts it, it waits in its window and begins the upload right after the sign-in.
+- **After the game** (the default): when the game closes and the engine archives the log, the same log is queued
+  for Warcraft Logs (a hard link beside the archive, with the game's file name) and Archon is started with
+  `--operation-name uploadALog --file-path <log>`. The report's code is read from Archon's log
+  (`Report code: …`), the window shows the report, and Sidekick closes the Archon it started. A failed upload is tried
+  three times, five minutes apart. The queue is `wcl.json` next to `state.json`.
+- **Live**: once a running WoW Forever client writes its combat log, Archon is started with
+  `--operation-name liveLog --directory-path <Logs>` (the whole file, real-time uploading) and stays open for the
+  game; twenty seconds after the game closes Sidekick closes it. The log it covered is not uploaded again. A live
+  report that stopped early (Archon closed during the raid) is followed by the whole log after the game.
+- Archon takes a command only on the launch that starts it. An Archon you opened yourself is never closed by
+  Sidekick: the card says it is waiting and offers **Close Archon App**.
+- Archon's window opens when Sidekick starts it; with **Live** that happens during the game.
+- If Archon is set to another game, Sidekick ends that launch at once and says so.
 
 ## Downloads
 

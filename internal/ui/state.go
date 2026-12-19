@@ -33,6 +33,7 @@ type State struct {
 	AutoUpload bool // upload automatically when the game closes (the local switch)
 	LiveUpload bool // stream the log to a live report on Forever Logs during the game
 	ReportURL  string
+	Sites      []Site // where the logs go, with what is happening at each
 	Folders    []Folder
 	Game       Game
 
@@ -179,6 +180,9 @@ type Actions interface {
 	UploadNow()
 	SetAutoUpload(on bool)
 	SetLiveUpload(on bool)
+	SetSite(key string, on bool)
+	SetSiteMode(key, mode string)
+	SiteAction(key, action string)
 	LaunchGame()
 
 	AddFolder()
@@ -198,30 +202,72 @@ type Actions interface {
 // NoActions does nothing; it stands in for the app where the window is only drawn.
 type NoActions struct{}
 
-func (NoActions) SetLanguage(string)       {}
-func (NoActions) SetStartAtLogin(bool)     {}
-func (NoActions) SetAutoUpdate(bool)       {}
-func (NoActions) InstallUpdate()           {}
-func (NoActions) OpenDiagnostics()         {}
-func (NoActions) OpenURL(string)           {}
-func (NoActions) ConnectChronicle()        {}
-func (NoActions) CancelChronicle()         {}
-func (NoActions) DisconnectChronicle()     {}
-func (NoActions) ChronicleSettings()       {}
-func (NoActions) SetTarget(string)         {}
-func (NoActions) SetGuild(string)          {}
-func (NoActions) UploadNow()               {}
-func (NoActions) SetAutoUpload(bool)       {}
-func (NoActions) SetLiveUpload(bool)       {}
-func (NoActions) LaunchGame()              {}
-func (NoActions) AddFolder()               {}
-func (NoActions) DetectFolders()           {}
-func (NoActions) RemoveFolder(string)      {}
-func (NoActions) SetFormat(string, string) {}
-func (NoActions) ConnectGuild()            {}
-func (NoActions) CancelGuild()             {}
-func (NoActions) DisconnectGuild()         {}
-func (NoActions) SyncGuild()               {}
-func (NoActions) SetFeature(string, bool)  {}
-func (NoActions) InstallAddon(string)      {}
-func (NoActions) SetAddonAuto(bool)        {}
+func (NoActions) SetLanguage(string)         {}
+func (NoActions) SetStartAtLogin(bool)       {}
+func (NoActions) SetAutoUpdate(bool)         {}
+func (NoActions) InstallUpdate()             {}
+func (NoActions) OpenDiagnostics()           {}
+func (NoActions) OpenURL(string)             {}
+func (NoActions) ConnectChronicle()          {}
+func (NoActions) CancelChronicle()           {}
+func (NoActions) DisconnectChronicle()       {}
+func (NoActions) ChronicleSettings()         {}
+func (NoActions) SetTarget(string)           {}
+func (NoActions) SetGuild(string)            {}
+func (NoActions) UploadNow()                 {}
+func (NoActions) SetAutoUpload(bool)         {}
+func (NoActions) SetLiveUpload(bool)         {}
+func (NoActions) SetSite(string, bool)       {}
+func (NoActions) SetSiteMode(string, string) {}
+func (NoActions) SiteAction(string, string)  {}
+func (NoActions) LaunchGame()                {}
+func (NoActions) AddFolder()                 {}
+func (NoActions) DetectFolders()             {}
+func (NoActions) RemoveFolder(string)        {}
+func (NoActions) SetFormat(string, string)   {}
+func (NoActions) ConnectGuild()              {}
+func (NoActions) CancelGuild()               {}
+func (NoActions) DisconnectGuild()           {}
+func (NoActions) SyncGuild()                 {}
+func (NoActions) SetFeature(string, bool)    {}
+func (NoActions) InstallAddon(string)        {}
+func (NoActions) SetAddonAuto(bool)          {}
+
+// SiteState is what is happening with the logs at one site.
+type SiteState int
+
+// The sites' states.
+const (
+	SiteOff       SiteState = iota // switched off
+	SiteSignIn                     // something is needed from the user first: a sign-in, the site's app
+	SiteReady                      // waiting for a log
+	SiteWaiting                    // a log waits for something to get out of the way
+	SiteUploading                  // a log is going up
+	SiteLive                       // a live report is running
+	SiteDone                       // the last log is on the site
+	SiteError                      // the last upload failed
+)
+
+// Site is one place combat logs go to, and how they get there.
+type Site struct {
+	Key    string
+	Name   string // Forever Logs, Warcraft Logs
+	Host   string // foreverlogs.gg
+	Via    string // the program that uploads for Sidekick, "" when Sidekick uploads itself
+	Switch bool   // the site has its own on/off switch
+	On     bool
+	State  SiteState
+	Chip   string // the state's label when the usual one does not fit; in the window's language
+	Detail string // what is happening, in the window's language
+	Hint   string // how the site is set up, shown while it is on
+	// Mode is when the log goes there, one of Modes' values; no Modes means the site has no choice.
+	Mode      string
+	Modes     []Option
+	ReportURL string    // the live report, else the last one
+	At        time.Time // when that report was made; zero when unknown
+	File      string    // the log in hand
+	Queued    int       // logs waiting
+	// Action is the site's own button, passed back to Actions.SiteAction; "" hides it.
+	Action      string
+	ActionLabel string
+}

@@ -52,13 +52,13 @@ The feature is separate from Chronicle: its own sign-in, its own server, and non
 
 ### The cooldown between changes
 
-Soft reserves change until the raid's reserves close, at most once every **five minutes**: an item goes into a
-free reserve at any time, but taking a reserve back or swapping it for another waits five minutes after the
+Soft reserves change until the raid's reserves close, at most once every **30 seconds**: an item goes into a
+free reserve at any time, but taking a reserve back or swapping it for another waits 30 seconds after the
 character's last change of its reserves, wherever that was made: the raid's page, the Discord poll or a signup from
 the game. Officers managing the raid (their tab on the site, the raid edits) neither wait nor count. The site keeps
 each character's last change and sends it as `signups[].srChanged`; the officer's addon hands it on to the member's
 addon, which shows the time left and refuses a change too early. The officer's addon refuses such a signup too,
-and the site checks it once more when the signup arrives (`POST /api/loot/signups`). The five minutes are fixed on
+and the site checks it once more when the signup arrives (`POST /api/loot/signups`). The 30 seconds are fixed on
 both sides (`raidsr.Cooldown` on the site, `SR_COOLDOWN` in the addon's `SignupCore.lua`).
 
 ## Server
@@ -262,9 +262,9 @@ Bearer, officer. JSON body, at most 50 signups:
   raid level, an unknown status). All three are final for that version of the record; any non-200 answer is
   retried later. The raid's Discord post follows by itself.
 - The cooldown between changes holds here too, counted from `at` (a time ahead of the site's clock counts as now):
-  a set that takes back one of the reserves the character holds within five minutes of its last change (on the
+  a set that takes back one of the reserves the character holds within 30 seconds of its last change (on the
   page, in Discord or an earlier signup from the game) changes no reserve, and `error` says so (`SR меняют не
-  чаще раза в 5 минут: …`). A set that only fills free reserves is taken at any time. A change taken notes `at`
+  чаще раза в 30 секунд: …`). A set that only fills free reserves is taken at any time. A change taken notes `at`
   as the last one; an earlier `at` than the one kept leaves it.
 - Last writer wins against the page and Discord, as with the raid edits.
 - Under the `loot` switch, like the awards.

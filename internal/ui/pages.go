@@ -27,6 +27,7 @@ const recentWrite = 90 * time.Second
 func (u *UI) logsPage(s State) []layout.Widget {
 	return []layout.Widget{
 		func(gtx C) D { return u.statusCard(gtx, s) },
+		func(gtx C) D { return u.sitesCard(gtx, s) },
 		func(gtx C) D { return u.chronicleCard(gtx, s) },
 		func(gtx C) D { return u.autoUploadCard(gtx, s) },
 		func(gtx C) D { return u.logFilesCard(gtx, s) },
@@ -198,14 +199,6 @@ func (u *UI) autoUploadCard(gtx C, s State) D {
 					return u.toggle(gtx, "logs:auto", s.AutoUpload, true, u.act.SetAutoUpload)
 				})
 			},
-		}
-		// The live report is Forever Logs' own.
-		if s.Chronicle.Target == TargetForeverLogs {
-			rows = append(rows, hline, func(gtx C) D {
-				return u.settingRow(gtx, i18n.T(L, "logs.live"), i18n.T(L, "logs.liveDesc"), nil, func(gtx C) D {
-					return u.toggle(gtx, "logs:live", s.LiveUpload, true, u.act.SetLiveUpload)
-				})
-			})
 		}
 		return column(gtx, 14, rows...)
 	})
@@ -1006,4 +999,129 @@ func noteText(L, feature, note string, count int) string {
 		return i18n.N(L, count, "unit."+feature)
 	}
 	return ""
+}
+
+// ---- Where the logs go -------------------------------------------------------------------------------------------
+
+var siteChips = [...]struct {
+	key string
+	col color.NRGBA
+}{
+	SiteOff:       {"site.state.off", colDim},
+	SiteSignIn:    {"site.state.signIn", colWarn},
+	SiteReady:     {"site.state.ready", colMuted},
+	SiteWaiting:   {"site.state.waiting", colWarn},
+	SiteUploading: {"site.state.uploading", colBlue},
+	SiteLive:      {"site.state.live", colGood},
+	SiteDone:      {"site.state.done", colBlue},
+	SiteError:     {"site.state.error", colBad},
+}
+
+// sitesCard lists every site the logs go to: whether it is on, when the log goes there (live or after the game),
+// what is happening now, and the report.
+func (u *UI) sitesCard(gtx C, s State) D {
+	if len(s.Sites) == 0 {
+		return D{}
+	}
+	L := s.Lang
+	return u.card(gtx, func(gtx C) D {
+		body := []layout.Widget{
+			func(gtx C) D { return u.cardTitle(gtx, i18n.T(L, "site.title"), nil) },
+			func(gtx C) D { return u.para(gtx, i18n.T(L, "site.desc")) },
+		}
+		for _, site := range s.Sites {
+			site := site
+			body = append(body, hline, func(gtx C) D { return u.siteRow(gtx, L, site) })
+		}
+		return column(gtx, 14, body...)
+	})
+}
+
+func (u *UI) siteRow(gtx C, L string, site Site) D {
+	chip := siteChips[SiteOff]
+	if int(site.State) >= 0 && int(site.State) < len(siteChips) {
+		chip = siteChips[site.State]
+	}
+	chipText := site.Chip
+	if chipText == "" {
+		chipText = i18n.T(L, chip.key)
+	}
+	id := "site:" + site.Key
+	head := func(gtx C) D {
+		name := site.Host
+		if site.Via != "" {
+			name += " · " + i18n.T(L, "site.via", site.Via)
+		}
+		children := []layout.FlexChild{
+			layout.Rigid(func(gtx C) D { return dot(gtx, chip.col, 9) }),
+			hspace(10),
+			layout.Flexed(1, func(gtx C) D {
+				return column(gtx, 2,
+					func(gtx C) D { return u.line(gtx, 14, font.SemiBold, colText, site.Name) },
+					func(gtx C) D { return u.line(gtx, 12.5, font.Normal, colDim, name) },
+				)
+			}),
+			hspace(12),
+			layout.Rigid(func(gtx C) D { return u.chip(gtx, chipText, chip.col) }),
+		}
+		if site.Switch {
+			children = append(children, hspace(12), layout.Rigid(func(gtx C) D {
+				return u.toggle(gtx, id+":on", site.On, true, func(on bool) { u.act.SetSite(site.Key, on) })
+			}))
+		}
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
+	}
+	rows := []layout.Widget{head}
+	// What is happening: the sentence, then the log in hand, the queue and the report's age.
+	detail := site.Detail
+	var facts []string
+	if site.File != "" {
+		facts = append(facts, site.File)
+	}
+	if site.Queued > 1 || (site.Queued == 1 && site.File == "") {
+		facts = append(facts, i18n.T(L, "site.queued", site.Queued))
+	}
+	if site.ReportURL != "" && !site.At.IsZero() && site.State != SiteLive {
+		facts = append(facts, i18n.T(L, "site.reportAt", ago(L, site.At, gtx.Now)))
+	}
+	if detail != "" {
+		col := colMuted
+		if site.State == SiteError {
+			col = colBad
+		}
+		rows = append(rows, func(gtx C) D { return u.text(gtx, 13, font.Normal, col, detail) })
+	}
+	if len(facts) > 0 {
+		rows = append(rows, func(gtx C) D { return u.line(gtx, 12.5, font.Normal, colDim, strings.Join(facts, " · ")) })
+	}
+	if !site.On {
+		return column(gtx, 8, rows...)
+	}
+	var controls []layout.Widget
+	if len(site.Modes) > 1 {
+		controls = append(controls, func(gtx C) D {
+			return u.segmented(gtx, id+":mode", site.Modes, site.Mode, func(mode string) { u.act.SetSiteMode(site.Key, mode) })
+		})
+	}
+	if site.ReportURL != "" {
+		label := i18n.T(L, "site.report")
+		if site.State == SiteLive {
+			label = i18n.T(L, "site.reportLive")
+		}
+		controls = append(controls, func(gtx C) D {
+			return u.button(gtx, id+":report", btnSecondary, label, true, func() { u.act.OpenURL(site.ReportURL) })
+		})
+	}
+	if site.Action != "" {
+		controls = append(controls, func(gtx C) D {
+			return u.button(gtx, id+":action", btnSecondary, site.ActionLabel, true, func() { u.act.SiteAction(site.Key, site.Action) })
+		})
+	}
+	if len(controls) > 0 {
+		rows = append(rows, func(gtx C) D { return row(gtx, 8, controls...) })
+	}
+	if site.Hint != "" {
+		rows = append(rows, func(gtx C) D { return u.text(gtx, 12.5, font.Normal, colDim, site.Hint) })
+	}
+	return column(gtx, 8, rows...)
 }
