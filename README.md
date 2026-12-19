@@ -187,7 +187,9 @@ of the window with demo data in English and Russian; `-window -lang ru -page gui
 
 ## Releases
 
-Push a semantic version tag such as `v0.1.0`. GitHub Actions tests and publishes the Windows portable and setup executables, the Linux tarballs and the signed checksums.
+Put the new version in `VERSION` (`0.36.0`) and push it to `main`: `.github/workflows/auto-release.yml` tags it
+`v0.36.0` and starts the build on the tag, which tests and publishes the Windows portable and setup executables, the
+Linux tarballs and the signed checksums. A tag pushed by hand (`v0.1.0`) still releases too.
 
 Production releases require `UPDATE_SIGNING_KEY` in GitHub Actions. Keep encrypted offline backups. Losing either private key prevents normal update-key rotation.
 

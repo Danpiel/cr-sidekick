@@ -1,0 +1,50 @@
+# A release without a hand-made tag: when VERSION names a version that has no tag yet, this tags the
+# commit v<version> and starts the Sidekick Build workflow on that tag, which tests, builds, signs and
+# publishes the release as a tag pushed by hand does. A tag pushed with the workflow's own token starts no
+# workflow, so the build is started by workflow_dispatch. On every push to main that changes VERSION, and
+# hourly besides, in case a push started no run.
+name: Auto release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "VERSION"
+  schedule:
+    - cron: "3 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: auto-release
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Tag a new version and start its build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(tr -d '\r\n[:space:]' < VERSION)
+          if ! [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::VERSION is not a version like 0.36.0"
+            exit 1
+          fi
+          tag="v$version"
+          if git rev-parse -q --verify "refs/tags/$tag" > /dev/null; then
+            echo "$tag is out already." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git tag "$tag"
+          git push origin "refs/tags/$tag"
+          gh workflow run build.yml --ref "$tag"
+          echo "Tagged $tag and started its build." >> "$GITHUB_STEP_SUMMARY"
