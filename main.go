@@ -173,6 +173,7 @@ func run() error {
 		a.status = stateDebugStatuses[0]
 	}
 	logger.Info("chain reaction loot server", "base_url", lootBaseURL)
+	a.siteURL, a.releaseKick = lootBaseURL, make(chan struct{}, 1)
 	a.loot = crloot.New(crloot.Config{
 		Server: lootBaseURL,
 		Keychain: crloot.Keychain{

@@ -102,6 +102,12 @@ type app struct {
 
 	// loot is the guild sync with the Chain Reaction site, separate from Chronicle.
 	loot *crloot.Service
+	// siteURL is the guild site, for the news of addon releases (releasesignal.go); releaseKick makes that connection
+	// come back with what Sidekick has now.
+	siteURL     string
+	releaseKick chan struct{}
+	// addonNews is what the site's news of a new addon does (nil: checkAddonOnce); tests set it.
+	addonNews func(context.Context)
 
 	// The guild addon: its newest release, and installs in flight, failed or waiting for the game to close (with the
 	// version that waits) by Forever folder.
@@ -224,6 +230,7 @@ func (a *app) onReady(ctx context.Context) {
 	go a.checkUpdate(ctx)
 	go a.reportStatus(ctx)
 	go a.checkAddon(ctx)
+	go a.listenReleases(ctx)
 	if a.loot != nil {
 		go a.loot.Run(ctx)
 	}

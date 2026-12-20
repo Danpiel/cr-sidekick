@@ -93,6 +93,9 @@ type State struct {
 	// CRFeaturesOff lists the guild sync features (crloot.Feature*) switched
 	// off on this computer; every other feature is on.
 	CRFeaturesOff []string `json:"cr_features_off,omitempty"`
+	// SiteClientID is this Sidekick's own random id for the guild site's
+	// news of addon releases (releasesignal.go), made once.
+	SiteClientID string `json:"site_client_id,omitempty"`
 	// AddonAutoUpdateOff stops Sidekick from updating the guild addon by
 	// itself; the Update button still works.
 	AddonAutoUpdateOff bool `json:"addon_auto_update_off,omitempty"`

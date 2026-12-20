@@ -20,9 +20,6 @@ import (
 // The guild sync: Sidekick is the bridge between the guild site and the guild addon (crloot), and installs the
 // addon into WoW Forever folders.
 
-// addonCheckEvery is how often Sidekick looks for a new addon release, which it installs as soon as it finds it.
-const addonCheckEvery = time.Hour
-
 // lootInstallDirs lists the configured WoW Forever folders, where the guild
 // sync writes LootSync.lua and reads the addon's SavedVariables.
 func (a *app) lootInstallDirs() []string {
@@ -188,18 +185,10 @@ func (a *app) SetFeature(key string, on bool) {
 
 var addonHTTP = &http.Client{Timeout: 5 * time.Minute}
 
-// checkAddon looks for the newest addon release at launch and then every addonCheckEvery.
+// checkAddon looks for the newest addon release at launch. After that the guild site tells of a new one
+// (releasesignal.go): no check on a timer.
 func (a *app) checkAddon(ctx context.Context) {
-	t := time.NewTicker(addonCheckEvery)
-	defer t.Stop()
-	for {
-		a.checkAddonOnce(ctx)
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		}
-	}
+	a.checkAddonOnce(ctx)
 }
 
 func (a *app) checkAddonOnce(ctx context.Context) {
@@ -298,6 +287,7 @@ func (a *app) autoUpdateAddon() {
 		}
 	}
 	a.setAddonStaged(staged)
+	a.kickReleaseReport() // the site hears what is installed or waits now
 }
 
 // addonUpdatesFor lists the folders of dirs whose guild addon is older than rel: not those without the addon, nor
@@ -358,6 +348,7 @@ func (a *app) SetAddonAuto(on bool) {
 		a.logger.Error("save addon auto update", "err", err)
 	}
 	a.logger.Info("guild addon auto update", "on", on)
+	a.kickReleaseReport()
 	if !on {
 		a.setAddonStaged(nil)
 	}
@@ -457,6 +448,7 @@ func (a *app) installAddon(installDir string, pkg *addon.Package, auto bool) err
 	// The install replaced the addon folder; write LootSync.lua into the new one.
 	a.SyncGuild()
 	a.refreshUI()
+	a.kickReleaseReport() // the guild site hears the new version: its confirmation
 	return nil
 }
 
