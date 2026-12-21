@@ -35,9 +35,12 @@ type State struct {
 	ReportURL  string
 	Sites      []Site // where the logs go, with what is happening at each
 	Folders    []Folder
+	Searching  bool // Sidekick is still looking for WoW on the disks
 	Game       Game
 
 	Guild Guild
+
+	SetupHidden bool // the first steps were put away
 }
 
 // Game is the Launch game button on the Combat logs page.
@@ -172,6 +175,7 @@ type Actions interface {
 	InstallUpdate()
 	OpenDiagnostics()
 	OpenURL(url string)
+	HideSetup()
 
 	ConnectChronicle()
 	CancelChronicle()
@@ -210,6 +214,7 @@ func (NoActions) SetAutoUpdate(bool)         {}
 func (NoActions) InstallUpdate()             {}
 func (NoActions) OpenDiagnostics()           {}
 func (NoActions) OpenURL(string)             {}
+func (NoActions) HideSetup()                 {}
 func (NoActions) ConnectChronicle()          {}
 func (NoActions) CancelChronicle()           {}
 func (NoActions) DisconnectChronicle()       {}

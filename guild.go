@@ -47,7 +47,18 @@ func (a *app) lootFeatures() crloot.Features {
 }
 
 // onLootStatus is crloot's status callback.
-func (a *app) onLootStatus(crloot.Status) { a.refreshUI() }
+func (a *app) onLootStatus(s crloot.Status) {
+	a.refreshUI()
+	if s.State == crloot.StatePairing {
+		return
+	}
+	a.mu.Lock()
+	retry := a.updateDeferred && !engineBusy(a.status.State)
+	a.mu.Unlock()
+	if retry {
+		go a.autoInstallUpdate() // an automatic update waited for the sign-in to end
+	}
+}
 
 // lootNotice shows one of crloot's notifications in the interface language.
 func (a *app) lootNotice(n crloot.Notice) {

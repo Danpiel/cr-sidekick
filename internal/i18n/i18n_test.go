@@ -7,7 +7,7 @@ import (
 )
 
 // untranslated are the English texts that read the same in Russian.
-var untranslated = map[string]bool{"app.guild": true, "folders.site": true}
+var untranslated = map[string]bool{"app.guild": true}
 
 func TestEveryTextHasBothLanguages(t *testing.T) {
 	for k := range en {

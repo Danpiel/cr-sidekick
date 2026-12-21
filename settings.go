@@ -26,13 +26,34 @@ var _ ui.Actions = (*app)(nil)
 // openRefresh is how often an open window's State is rebuilt anyway, for log sizes and "2 min ago".
 const openRefresh = 5 * time.Second
 
-// showWindow opens the settings window on page, or brings it to the front.
+// showWithin is how long an opening window waits for a fresh State before it shows what is known.
+const showWithin = 300 * time.Millisecond
+
+// showWindow opens the settings window on page, or brings it to the front. It never blocks: the tray's click calls it
+// on the tray's own thread, and a State is built from the disks.
 func (a *app) showWindow(page ui.Page) {
 	if a.win == nil {
 		return
 	}
-	a.rebuildState()
-	a.win.Show(page)
+	go func() {
+		fresh := make(chan struct{})
+		go func() {
+			a.rebuildState()
+			close(fresh)
+			a.win.Refresh()
+		}()
+		select {
+		case <-fresh:
+		case <-time.After(showWithin):
+		}
+		a.win.Show(page)
+	}()
+}
+
+// windowFailed tells that the window could not be opened or lost its graphics device; Sidekick goes on in the tray.
+func (a *app) windowFailed(err error) {
+	a.logger.Error("settings window", "err", err)
+	a.notify("CR Sidekick", a.t("dialog.windowFailed"))
 }
 
 // refreshUI asks for a fresh window State; it never blocks.
@@ -65,6 +86,8 @@ func (a *app) refreshLoop(ctx context.Context) {
 }
 
 func (a *app) rebuildState() {
+	a.buildMu.Lock()
+	defer a.buildMu.Unlock()
 	s := a.buildState()
 	a.snapMu.Lock()
 	a.snap = s
@@ -121,7 +144,9 @@ func (a *app) buildState() ui.State {
 		}
 		formats = append(formats, ui.Option{Value: string(f), Label: label})
 	}
-	installs := a.installs()
+	installs, looked := a.installsWithin(showWithin)
+	s.Searching = !looked
+	s.SetupHidden = st.SetupHidden
 	if launchAvailable {
 		if target, ok := launchTarget(installs, st.WoWLogFormats); ok {
 			s.Game.Dir = target.Dir
@@ -260,6 +285,14 @@ func (a *app) OpenDiagnostics() {
 }
 
 func (a *app) OpenURL(u string) { openURL(u) }
+
+// HideSetup puts the first steps away for good.
+func (a *app) HideSetup() {
+	if err := a.store.Update(func(s *store.State) { s.SetupHidden = true }); err != nil {
+		a.logger.Error("save hidden first steps", "err", err)
+	}
+	a.refreshUI()
+}
 
 // ConnectChronicle signs in to the chosen site; the Chronicle* actions all follow the upload target.
 func (a *app) ConnectChronicle() {

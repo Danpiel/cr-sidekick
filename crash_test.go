@@ -74,14 +74,11 @@ func TestStopLogsTheFirstReason(t *testing.T) {
 func TestCrashLogKeepsAGoroutinePanic(t *testing.T) {
 	if dir := os.Getenv("SIDEKICK_CRASH_HELPER_DIR"); dir != "" {
 		setupCrashLog(dir, slog.New(slog.DiscardHandler))
-		done := make(chan struct{})
 		go func() {
-			defer close(done)
 			var m map[string]int
 			m["boom"]++ // a nil map write: a runtime panic, as a bug would cause
 		}()
-		<-done
-		return
+		select {} // the panic ends the process
 	}
 	dir := t.TempDir()
 	cmd := exec.Command(os.Args[0], "-test.run=^TestCrashLogKeepsAGoroutinePanic$")

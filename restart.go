@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strings"
 )
 
 func hasArg(args []string, wanted string) bool {
@@ -15,9 +16,21 @@ func hasArg(args []string, wanted string) bool {
 	return false
 }
 
-func restartArgs(args []string) []string {
-	result := append([]string(nil), args...)
-	for _, required := range []string{"--background", "--wait-for-instance"} {
+// restartArgs are the arguments of the restarted Sidekick: it waits for this one to exit and starts in the tray, or
+// with its window when that was open, so an update does not make the window vanish.
+func restartArgs(args []string, window bool) []string {
+	required := []string{"--background", "--wait-for-instance"}
+	if window {
+		required = required[1:]
+	}
+	var result []string
+	for _, arg := range args {
+		if window && strings.TrimLeft(arg, "-") == "background" {
+			continue
+		}
+		result = append(result, arg)
+	}
+	for _, required := range required {
 		if !hasArg(result, required) {
 			result = append(result, required)
 		}
@@ -33,12 +46,12 @@ func restartCommand(executable string, args []string) *exec.Cmd {
 
 // restartSidekick starts the newly installed executable. The caller should
 // cancel the current app only after this succeeds.
-func restartSidekick() error {
+func restartSidekick(window bool) error {
 	executable, err := os.Executable()
 	if err != nil {
 		return fmt.Errorf("locate updated Sidekick: %w", err)
 	}
-	cmd := restartCommand(executable, restartArgs(os.Args[1:]))
+	cmd := restartCommand(executable, restartArgs(os.Args[1:], window))
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("start updated Sidekick: %w", err)
 	}

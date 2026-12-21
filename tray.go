@@ -51,6 +51,8 @@ type app struct {
 	installation   installationInfo
 	background     bool
 	stateDebug     bool
+	// finder looks for WoW on this computer while the folder list is automatic.
+	finder wowFinder
 
 	// win is the settings window; nil in tests.
 	win *ui.Window
@@ -61,6 +63,8 @@ type app struct {
 	// snap is the window's State, rebuilt by refreshLoop so a frame never waits on the disk.
 	snapMu sync.Mutex
 	snap   ui.State
+	// buildMu keeps one rebuild of the State at a time, so an older one never replaces a newer one.
+	buildMu sync.Mutex
 
 	mu     sync.Mutex
 	status engine.Status
@@ -95,7 +99,10 @@ type app struct {
 	// wcl sends the logs to Warcraft Logs through the Archon App.
 	wcl *wcl.Manager
 
+	// authMu is held while a token is refreshed over the network; tokenView is the access token as last seen, for
+	// callers that must not wait for that.
 	authMu      sync.Mutex
+	tokenView   atomic.Pointer[string]
 	token       *oauth2.Token
 	heartbeatMu sync.Mutex
 	tokenDirty  bool
@@ -199,7 +206,8 @@ func (a *app) onReady(ctx context.Context) {
 	systray.AddSeparator()
 	t.quit = systray.AddMenuItem("", "")
 	if ui.Available {
-		// A left click opens the window; the menu stays on the right button.
+		// A left click opens the window; the menu stays on the right button. This runs on the tray's own thread:
+		// showWindow must not block, or the tray icon and its menu stop answering.
 		systray.SetOnTapped(func() { a.showWindow(ui.PageKeep) })
 	}
 
@@ -224,6 +232,7 @@ func (a *app) onReady(ctx context.Context) {
 		return
 	}
 
+	go a.watchFreeze(ctx)
 	go a.refreshLoop(ctx)
 	go a.engine.Run(ctx)
 	go a.startup(ctx)
@@ -235,6 +244,8 @@ func (a *app) onReady(ctx context.Context) {
 		go a.loot.Run(ctx)
 	}
 	go a.refreshForeverLogsGuilds(ctx)
+
+	go listenInstance(ctx, func() { a.showWindow(ui.PageKeep) }, func() { a.stop("asked to quit by another process") })
 
 	go func() {
 		for {
@@ -503,6 +514,7 @@ func (a *app) autoInstallUpdate() {
 	a.addonMu.Lock()
 	busy := len(a.addonBusy) > 0
 	a.addonMu.Unlock()
+	busy = busy || (a.loot != nil && a.loot.Status().State == crloot.StatePairing)
 	off := a.store.Get().AppAutoUpdateOff
 	a.mu.Lock()
 	latest := a.updateVersion
@@ -529,6 +541,9 @@ func (a *app) installUpdate(ctx context.Context, force, auto bool) {
 	a.mu.Unlock()
 	a.render()
 
+	// Without a limit a stalled download would leave the button on "Updating…" for good.
+	ctx, cancel := context.WithTimeout(ctx, installTimeout)
+	defer cancel()
 	installer, err := update.NewInstaller()
 	installed := ""
 	if err == nil {
@@ -536,7 +551,7 @@ func (a *app) installUpdate(ctx context.Context, force, auto bool) {
 	}
 	if err == nil {
 		a.writeUpdateMarker(installed)
-		err = restartSidekick()
+		err = restartSidekick(a.win != nil && a.win.IsOpen())
 	}
 	if err != nil {
 		a.logger.Warn("install update", "auto", auto, "err", err)
@@ -562,6 +577,9 @@ func (a *app) installUpdate(ctx context.Context, force, auto bool) {
 	}
 	a.stop("update installed, restarting")
 }
+
+// installTimeout bounds the download and install of a Sidekick update.
+const installTimeout = 10 * time.Minute
 
 // updateNote is the content of updateMarker.
 type updateNote struct {
@@ -630,33 +648,45 @@ func (a *app) setLogFormat(install wowdir.Install, format logformat.LogFormat) e
 
 // removeWoWFolder stops watching dir: the configured folder itself, or the configured folder it was found in.
 // While the list is still automatic, the list becomes the detected folders without dir.
+//
+// The folders are looked up before the store is changed, never inside store.Update: the look-up reads the store, whose
+// lock Update holds, and that froze Sidekick for good; and it reads the disks, which every other reader would wait for.
 func (a *app) removeWoWFolder(dir string) {
-	dir = filepath.Clean(dir)
+	key := canonicalWoWPath(filepath.Clean(dir))
+	st := a.store.Get()
+	automatic := useAutomaticWoWFallback(st)
+	var keep, drop []string
 	var forget []wowdir.Install
+	if automatic {
+		for _, install := range a.installs() {
+			if canonicalWoWPath(install.Dir) == key {
+				forget = append(forget, install)
+				continue
+			}
+			keep = append(keep, install.Dir)
+		}
+	} else {
+		for _, path := range configuredWoWPaths(st) {
+			installs, _ := wowdir.Resolve(path, a.layout)
+			match := canonicalWoWPath(path) == key
+			for _, install := range installs {
+				match = match || canonicalWoWPath(install.Dir) == key
+			}
+			if match {
+				drop = append(drop, path)
+				forget = append(forget, installs...)
+			}
+		}
+	}
 	err := a.store.Update(func(s *store.State) {
-		if useAutomaticWoWFallback(*s) {
-			for _, install := range a.installs() {
-				if canonicalWoWPath(install.Dir) == canonicalWoWPath(dir) {
-					forget = append(forget, install)
-					continue
-				}
-				addWoWPath(s, install.Dir)
+		if automatic {
+			for _, path := range keep {
+				addWoWPath(s, path)
 			}
 			s.WoWPathsSet = true
-		} else {
-			for _, path := range configuredWoWPaths(*s) {
-				installs, _ := wowdir.Resolve(path, a.layout)
-				match := canonicalWoWPath(path) == canonicalWoWPath(dir)
-				for _, install := range installs {
-					if canonicalWoWPath(install.Dir) == canonicalWoWPath(dir) {
-						match = true
-					}
-				}
-				if match {
-					removeWoWPath(s, path)
-					forget = append(forget, installs...)
-				}
-			}
+		}
+		for _, path := range drop {
+			removeWoWPath(s, path)
 		}
 		for _, install := range forget {
 			delete(s.WoWLogFormats, sidekick.DirectoryID(install.Dir))
@@ -671,14 +701,17 @@ func (a *app) removeWoWFolder(dir string) {
 }
 
 func (a *app) detectWoWFolders(ctx context.Context) {
-	var added []string
-	found := wowdir.Detect(wowdir.StandardRoots(), a.layout)
+	found := a.detectWoW()
+	st := a.store.Get()
+	added := addDetectedWoWPaths(&st, found, a.layout) // on a copy: it reads the disks (see removeWoWFolder)
 	if err := a.store.Update(func(s *store.State) {
-		added = addDetectedWoWPaths(s, found, a.layout)
+		for _, path := range added {
+			addWoWPath(s, path)
+		}
 		rememberDetectedLogFormats(s, found)
 	}); err != nil {
 		a.logger.Error("save automatically detected wow folders", "err", err)
-		a.notify("Chronicle", "Couldn't save automatically detected WoW folders.")
+		a.notify("CR Sidekick", "Couldn't save automatically detected WoW folders.")
 		return
 	}
 	a.logger.Info("wow detection", "found", len(found), "added", added)
@@ -686,11 +719,11 @@ func (a *app) detectWoWFolders(ctx context.Context) {
 	go a.reportStatusOnce(ctx)
 	switch {
 	case len(added) == 0:
-		a.notify("Chronicle", "No additional WoW folders were found in common install locations.")
+		a.notify("CR Sidekick", "No additional WoW folders were found in common install locations.")
 	case len(added) == 1:
-		a.notify("Chronicle", "Added one automatically detected WoW folder.")
+		a.notify("CR Sidekick", "Added one automatically detected WoW folder.")
 	default:
-		a.notify("Chronicle", fmt.Sprintf("Added %d automatically detected WoW folders.", len(added)))
+		a.notify("CR Sidekick", fmt.Sprintf("Added %d automatically detected WoW folders.", len(added)))
 	}
 }
 
@@ -872,12 +905,20 @@ func (a *app) pairClient() *pair.Client {
 }
 
 func (a *app) cachedToken() string {
-	a.authMu.Lock()
-	defer a.authMu.Unlock()
-	if a.token == nil {
-		return ""
+	if !a.authMu.TryLock() {
+		// A refresh or a sign-out is under way, which may take as long as the network does.
+		if seen := a.tokenView.Load(); seen != nil {
+			return *seen
+		}
+		a.authMu.Lock()
 	}
-	return a.token.AccessToken
+	defer a.authMu.Unlock()
+	token := ""
+	if a.token != nil {
+		token = a.token.AccessToken
+	}
+	a.tokenView.Store(&token)
+	return token
 }
 
 // accessToken returns a current access token. The lock serializes refresh-token

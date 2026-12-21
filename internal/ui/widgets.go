@@ -313,19 +313,35 @@ func hspace(dp unit.Dp) layout.FlexChild {
 	return layout.Rigid(layout.Spacer{Width: dp}.Layout)
 }
 
-// column stacks widgets top to bottom with gap between them.
-func column(gtx C, gap unit.Dp, ws ...layout.Widget) D {
-	children := make([]layout.FlexChild, 0, 2*len(ws))
-	for i, w := range ws {
+// column stacks widgets top to bottom with gap between them. A widget that draws nothing takes no gap either.
+func column(gtx C, gapDp unit.Dp, ws ...layout.Widget) D {
+	gap := gtx.Dp(gapDp)
+	size := image.Pt(gtx.Constraints.Min.X, 0)
+	maxY := gtx.Constraints.Max.Y
+	for _, w := range ws {
 		if w == nil {
 			continue
 		}
-		if i > 0 && len(children) > 0 {
-			children = append(children, vspace(gap))
+		c := gtx
+		c.Constraints.Min.Y = 0
+		c.Constraints.Max.Y = max(maxY-size.Y, 0)
+		m := op.Record(gtx.Ops)
+		d := w(c)
+		call := m.Stop()
+		if d.Size.Y == 0 {
+			continue
 		}
-		children = append(children, layout.Rigid(w))
+		if size.Y > 0 {
+			size.Y += gap
+		}
+		off := op.Offset(image.Pt(0, size.Y)).Push(gtx.Ops)
+		call.Add(gtx.Ops)
+		off.Pop()
+		size.Y += d.Size.Y
+		size.X = max(size.X, d.Size.X)
 	}
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
+	size.Y = max(size.Y, gtx.Constraints.Min.Y)
+	return D{Size: size}
 }
 
 // row lays widgets left to right, centred vertically, with gap between them.

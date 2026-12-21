@@ -19,6 +19,7 @@ RequestExecutionLevel user
 SetCompressor /SOLID lzma
 
 !include "MUI2.nsh"
+!include "LogicLib.nsh"
 
 ; The app was Chronicle Sidekick until 0.25.0. The registry keys, the Run value and the executable's name keep the
 ; old spelling: a setup run over an older install finds its folder (InstallDirRegKey) and replaces its entry in
@@ -44,7 +45,7 @@ BrandingText "${PRODUCT_NAME}"
 !define MUI_ICON "${ICON}"
 !define MUI_UNICON "${ICON}"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\chronicle-sidekick.exe"
-!define MUI_FINISHPAGE_RUN_TEXT "Start CR Sidekick"
+!define MUI_FINISHPAGE_RUN_TEXT "$(RUN_TEXT)"
 
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
@@ -54,11 +55,32 @@ BrandingText "${PRODUCT_NAME}"
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 
+; The first language is the fallback; Windows' own language picks the other.
 !insertmacro MUI_LANGUAGE "English"
+!insertmacro MUI_LANGUAGE "Russian"
+
+LangString RUN_TEXT ${LANG_ENGLISH} "Start CR Sidekick"
+LangString RUN_TEXT ${LANG_RUSSIAN} "Запустить CR Sidekick"
+
+; A running Sidekick keeps its executable locked: the setup then stops at "Error opening file for writing", and the
+; uninstaller leaves the program behind. The installed copy is asked to quit (0.38 and later know -quit and wait until
+; the running one has saved its state); an older or a hung one is ended. No copy running is no error.
+!macro QUIT_SIDEKICK
+  ${If} ${FileExists} "$INSTDIR\chronicle-sidekick.exe"
+    nsExec::Exec '"$INSTDIR\chronicle-sidekick.exe" -quit'
+    Pop $0
+    ${If} $0 != "0"
+      nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM chronicle-sidekick.exe'
+      Pop $0
+      Sleep 500
+    ${EndIf}
+  ${EndIf}
+!macroend
 
 Section "CR Sidekick" SectionMain
   SectionIn RO
   SetShellVarContext current
+  !insertmacro QUIT_SIDEKICK
   SetOutPath "$INSTDIR"
   File /oname=chronicle-sidekick.exe "${SOURCE}"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
@@ -85,6 +107,7 @@ SectionEnd
 
 Section "Uninstall"
   SetShellVarContext current
+  !insertmacro QUIT_SIDEKICK
   DeleteRegValue HKCU "${PRODUCT_RUN_KEY}" "${PRODUCT_RUN_VALUE}"
   DeleteRegKey HKCU "${PRODUCT_UNINSTALL_KEY}"
   DeleteRegKey HKCU "${PRODUCT_REG_KEY}"

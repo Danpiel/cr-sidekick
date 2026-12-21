@@ -128,7 +128,7 @@ jobs:
       - name: Build Windows installers
         run: |
           for arch in amd64 arm64; do
-            makensis \
+            makensis -INPUTCHARSET UTF8 \
               -DVERSION="$VERSION" \
               -DARCH="$arch" \
               -DSOURCE="$PWD/dist/Chronicle-Sidekick-windows-${arch}.exe" \

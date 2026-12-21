@@ -20,9 +20,32 @@ func platformRoots() []string {
 	roots = append(roots, blizzardRegistryRoots()...)
 	roots = append(roots, uninstallRoots()...)
 	roots = append(roots, productDBRoots()...)
+	roots = localRoots(roots)
 	roots = append(roots, runningClientRoots()...)
 	roots = append(roots, fixedDriveRoots()...)
 	return roots
+}
+
+// localRoots leaves out the folders on network shares, disc drives and drives that are gone: an entry left by an old
+// install there would hold every look for WoW until Windows gives up on the drive. A client on a share is still found
+// while it runs, and can be added by hand.
+func localRoots(roots []string) []string {
+	var out []string
+	for _, root := range roots {
+		volume := filepath.VolumeName(filepath.Clean(root))
+		if len(volume) != 2 || volume[1] != ':' { // a \\server\share path
+			continue
+		}
+		p, err := windows.UTF16PtrFromString(volume + `\`)
+		if err != nil {
+			continue
+		}
+		switch windows.GetDriveType(p) {
+		case windows.DRIVE_FIXED, windows.DRIVE_REMOVABLE, windows.DRIVE_RAMDISK:
+			out = append(out, root)
+		}
+	}
+	return out
 }
 
 // blizzardRegistryRoots reads World of Warcraft's InstallPath (and the older

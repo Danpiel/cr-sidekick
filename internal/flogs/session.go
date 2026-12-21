@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -36,7 +37,10 @@ type Session struct {
 	Keychain Keychain
 	Now      func() time.Time // nil is time.Now
 
+	// mu is held while a token is refreshed over the network; view is the sign-in as last seen, for Account, which
+	// the window and the poll loop call and must not wait for that.
 	mu      sync.Mutex
+	view    atomic.Pointer[accountView]
 	loaded  bool
 	creds   *Credentials
 	access  string
@@ -71,17 +75,31 @@ func (s *Session) load() error {
 	return nil
 }
 
-// Account is who is signed in, or ok false.
+// accountView is an answer of Account.
+type accountView struct {
+	creds Credentials
+	ok    bool
+}
+
+// Account is who is signed in, or ok false. While the sign-in is being renewed or given up over the network it answers
+// with what it last saw.
 func (s *Session) Account() (c Credentials, ok bool, err error) {
-	s.mu.Lock()
+	if !s.mu.TryLock() {
+		if v := s.view.Load(); v != nil {
+			return v.creds, v.ok, nil
+		}
+		s.mu.Lock()
+	}
 	defer s.mu.Unlock()
 	if err := s.load(); err != nil {
 		return Credentials{}, false, err
 	}
-	if s.creds == nil {
-		return Credentials{}, false, nil
+	v := accountView{ok: s.creds != nil}
+	if v.ok {
+		v.creds = *s.creds
 	}
-	return *s.creds, true, nil
+	s.view.Store(&v)
+	return v.creds, v.ok, nil
 }
 
 // Marker is a value that is "" while signed out and changes with every new sign-in, but not with token rotation.

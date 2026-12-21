@@ -29,10 +29,11 @@ func main() {
 	minHeight := flag.Int("height", 740, "smallest window height in dp; a longer page makes a taller picture")
 	window := flag.Bool("window", false, "open the real window with the demo data instead of saving PNG files")
 	lang := flag.String("lang", i18n.English, "the window's language, with -window")
+	fresh := flag.Bool("fresh", false, "show a fresh install, with -window")
 	page := flag.String("page", "logs", "the page the window opens on, with -window: logs, guild or app")
 	flag.Parse()
 	if *window {
-		showWindow(*lang, map[string]ui.Page{"guild": ui.PageGuild, "app": ui.PageApp}[*page])
+		showWindow(*lang, *fresh, map[string]ui.Page{"guild": ui.PageGuild, "app": ui.PageApp}[*page])
 		return
 	}
 	if err := os.MkdirAll(*out, 0o755); err != nil {
@@ -40,12 +41,13 @@ func main() {
 	}
 	now := time.Date(2026, 12, 5, 21, 14, 0, 0, time.Local)
 	pages := []struct {
-		name string
-		page ui.Page
-	}{{"logs", ui.PageLogs}, {"guild", ui.PageGuild}, {"app", ui.PageApp}}
+		name  string
+		page  ui.Page
+		state func(string, time.Time) ui.State
+	}{{"logs", ui.PageLogs, demo}, {"guild", ui.PageGuild, demo}, {"app", ui.PageApp, demo}, {"first", ui.PageLogs, demoFresh}}
 	for _, lang := range []string{i18n.English, i18n.Russian} {
 		for _, p := range pages {
-			s := demo(lang, now)
+			s := p.state(lang, now)
 			var open []string
 			if p.page == ui.PageApp {
 				open = []string{"folder:format:" + s.Folders[1].Path}
@@ -116,7 +118,7 @@ func demo(lang string, now time.Time) ui.State {
 	const mb = 1 << 20
 	return ui.State{
 		Lang:         lang,
-		Version:      "0.22.0",
+		Version:      "0.38.0",
 		StartAtLogin: true,
 		SelfUpdate:   true,
 		AutoUpdate:   true,
@@ -197,10 +199,39 @@ func demo(lang string, now time.Time) ui.State {
 	}
 }
 
+// demoFresh is the window right after the setup: the game was found, nothing is signed in yet.
+func demoFresh(lang string, now time.Time) ui.State {
+	s := demo(lang, now)
+	s.Folders = s.Folders[:1]
+	s.Folders[0].Log, s.Folders[0].Addon = nil, ui.Addon{}
+	s.ReportURL = ""
+	s.Chronicle.Connected, s.Chronicle.User, s.Chronicle.Guilds = false, "", nil
+	s.Engine = ui.Engine{State: ui.EngineReconnect, Detail: "Not connected. Connect to Forever Logs to upload your logs."}
+	s.Sites = []ui.Site{
+		{
+			Key: "main", Name: "Forever Logs", Host: "foreverlogs.gg", On: true, State: ui.SiteSignIn,
+			Detail: i18n.T(lang, "site.signIn"), Mode: "live", Modes: s.Sites[0].Modes,
+		},
+		{
+			Key: "warcraftlogs", Name: "Warcraft Logs", Host: "forever.warcraftlogs.com", Via: "Archon App",
+			Switch: true, State: ui.SiteOff, Detail: i18n.T(lang, "site.wcl.off"),
+		},
+	}
+	s.Guild.Conn, s.Guild.Name, s.Guild.LastSync = ui.GuildDisconnected, "", time.Time{}
+	for i := range s.Guild.Features {
+		s.Guild.Features[i] = ui.Feature{Key: s.Guild.Features[i].Key, On: true}
+	}
+	return s
+}
+
 // showWindow opens the settings window with the demo data and waits until it is closed. Only the language switch
 // works; every other control does nothing.
-func showWindow(lang string, page ui.Page) {
-	d := &demoWindow{s: demo(i18n.Normalize(lang), time.Now())}
+func showWindow(lang string, fresh bool, page ui.Page) {
+	state := demo
+	if fresh {
+		state = demoFresh
+	}
+	d := &demoWindow{state0: state, s: state(i18n.Normalize(lang), time.Now())}
 	d.w = ui.NewWindow("CR Sidekick", d.state, d)
 	d.w.Show(page)
 	for d.w.IsOpen() {
@@ -210,9 +241,10 @@ func showWindow(lang string, page ui.Page) {
 
 type demoWindow struct {
 	ui.NoActions
-	w  *ui.Window
-	mu sync.Mutex
-	s  ui.State
+	w      *ui.Window
+	state0 func(string, time.Time) ui.State
+	mu     sync.Mutex
+	s      ui.State
 }
 
 func (d *demoWindow) state() ui.State {
@@ -221,9 +253,16 @@ func (d *demoWindow) state() ui.State {
 	return d.s
 }
 
+func (d *demoWindow) HideSetup() {
+	d.mu.Lock()
+	d.s.SetupHidden = true
+	d.mu.Unlock()
+	d.w.Refresh()
+}
+
 func (d *demoWindow) SetLanguage(lang string) {
 	d.mu.Lock()
-	d.s = demo(i18n.Normalize(lang), time.Now())
+	d.s = d.state0(i18n.Normalize(lang), time.Now())
 	d.mu.Unlock()
 	d.w.Refresh()
 }

@@ -16,6 +16,7 @@ import (
 	"runtime"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -44,6 +45,9 @@ const maxLogSize = 4 << 20
 func main() {
 	if err := run(); err != nil {
 		if errors.Is(err, errAlreadyRunning) && !hasArg(os.Args[1:], "--background") && !hasArg(os.Args[1:], "--wait-for-instance") {
+			if signalInstance(instanceShow) {
+				return // the running Sidekick opens its window
+			}
 			showError(i18n.Sentence(savedLanguage(), "CR Sidekick is already running. Click its tray icon to open it, or quit it before starting it again."))
 		}
 		fmt.Fprintln(os.Stderr, err)
@@ -58,6 +62,7 @@ func run() error {
 		devToken        = flag.String("dev-token", os.Getenv("CHRONICLE_UPLOADER_TOKEN"), "development only: token to store in the keychain instead of pairing (prefer CHRONICLE_UPLOADER_TOKEN; argv is visible to other processes)")
 		background      = flag.Bool("background", false, "start in the system tray without showing the startup window")
 		waitForInstance = flag.Bool("wait-for-instance", false, "wait for the previous Sidekick process to exit")
+		quit            = flag.Bool("quit", false, "ask the running Sidekick to quit, and wait until it has")
 		stateDebug      = flag.Bool("state-debug", false, "preview each tray icon state, advancing every 3 seconds")
 		lootServer      = flag.String("loot-server", envOr("CR_LOOT_URL", crloot.DefaultServer), "Chain Reaction loot site URL (also CR_LOOT_URL); for this launch only")
 	)
@@ -70,6 +75,9 @@ func run() error {
 		})
 	}
 	flag.Parse()
+	if *quit {
+		return quitInstance(quitWait)
+	}
 	lootBaseURL, err := crloot.NormalizeServer(*lootServer)
 	if err != nil {
 		return fmt.Errorf("-loot-server: %w", err)
@@ -165,9 +173,13 @@ func run() error {
 		addonErr:  map[string]string{},
 	}
 	a.flogs = newForeverLogsSession()
-	a.lang.Store(i18n.Normalize(st.Get().Language))
+	a.lang.Store(languageOf(st.Get().Language))
+	a.finder.onDone = a.refreshUI
 	if !*stateDebug {
 		a.win = ui.NewWindow("CR Sidekick", a.uiState, a)
+		a.win.OnError = a.windowFailed
+		// What the window shows until the first State is built.
+		a.snap = ui.State{Lang: a.language(), Version: version, Searching: true, SetupHidden: true, Guild: ui.Guild{Server: hostOf(lootBaseURL)}}
 	}
 	if *stateDebug {
 		a.status = stateDebugStatuses[0]
@@ -525,12 +537,21 @@ func useAutomaticWoWFallback(st store.State) bool {
 // supported one folder is treated as a one-element list. Auto-detection is used
 // only for fresh and older state whose folder list has never been managed.
 func (a *app) installs() []wowdir.Install {
+	found, _ := a.installsWithin(-1)
+	return found
+}
+
+// installsWithin is installs for a caller that cannot wait: ok is false when the first look for WoW on this computer
+// takes longer than wait. A negative wait has no limit.
+func (a *app) installsWithin(wait time.Duration) (found []wowdir.Install, ok bool) {
 	st := a.store.Get()
 	paths := configuredWoWPaths(st)
 
-	var found []wowdir.Install
 	if useAutomaticWoWFallback(st) {
-		found = wowdir.Detect(wowdir.StandardRoots(), a.layout)
+		found, ok = a.finder.installs(a.detectWoW, wait)
+		if !ok {
+			return nil, false
+		}
 	} else {
 		seen := map[string]bool{}
 		for _, path := range paths {
@@ -562,7 +583,11 @@ func (a *app) installs() []wowdir.Install {
 			found[i].BaseURL = a.uploadOverride
 		}
 	}
-	return found
+	return found, true
+}
+
+func (a *app) detectWoW() []wowdir.Install {
+	return wowdir.Detect(wowdir.StandardRoots(), a.layout)
 }
 
 // savedLanguage reads the interface language from the state file without opening the store, for messages shown
@@ -570,17 +595,25 @@ func (a *app) installs() []wowdir.Install {
 func savedLanguage() string {
 	dir, err := store.Dir()
 	if err != nil {
-		return i18n.English
+		return languageOf("")
 	}
 	b, err := os.ReadFile(filepath.Join(dir, "state.json"))
 	if err != nil {
-		return i18n.English
+		return languageOf("")
 	}
 	var st struct {
 		Language string `json:"language"`
 	}
 	_ = json.Unmarshal(b, &st)
-	return i18n.Normalize(st.Language)
+	return languageOf(st.Language)
+}
+
+// languageOf is the interface language: the one chosen, else the system's.
+func languageOf(chosen string) string {
+	if chosen == "" {
+		chosen = systemLanguage()
+	}
+	return i18n.Normalize(chosen)
 }
 
 func envOr(key, fallback string) string {

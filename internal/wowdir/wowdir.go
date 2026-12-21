@@ -376,13 +376,13 @@ func commonRoots() []string {
 				roots = append(roots, filepath.Join(p, "World of Warcraft"))
 			}
 		}
+		// The same folders on the other drives are platformRoots': it asks each drive's type first, as a drive letter
+		// of a network share that is away holds every access for many seconds.
 		roots = append(roots,
 			`C:\Program Files (x86)\World of Warcraft`,
 			`C:\Program Files\World of Warcraft`,
+			`C:\Games\World of Warcraft`,
 		)
-		for _, drive := range []string{"C", "D", "E", "F"} {
-			roots = append(roots, drive+`:\Games\World of Warcraft`)
-		}
 	default:
 		if home == "" {
 			break

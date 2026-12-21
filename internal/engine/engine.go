@@ -263,10 +263,16 @@ func (e *Engine) restorePendingArchives(st store.State) {
 		requestByGroup[request.ArchiveGroupID] = key
 		failedAddonGroup[request.ArchiveGroupID] = request.State == "failed"
 	}
-	installs := e.cfg.Installs()
+	// Looking for the installs may take long on a fresh install, and the tray waits for New: look only when an archive
+	// is pending.
+	var installs []wowdir.Install
+	looked := false
 	for _, group := range st.ArchiveGroups {
 		if !group.Pending || failedAddonGroup[group.ID] {
 			continue
+		}
+		if !looked {
+			installs, looked = e.cfg.Installs(), true
 		}
 		var combatPath, storagePath, scoutingPath string
 		for _, path := range group.Files {

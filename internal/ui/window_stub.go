@@ -9,7 +9,10 @@ const Available = false
 const PageKeep Page = -1
 
 // Window stands in for the settings window in builds without one; it does nothing.
-type Window struct{}
+type Window struct {
+	// OnError is never called in this build.
+	OnError func(error)
+}
 
 // NewWindow returns a window that never opens.
 func NewWindow(string, func() State, Actions) *Window { return &Window{} }

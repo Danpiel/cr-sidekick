@@ -90,6 +90,8 @@ type State struct {
 	// WarcraftLogsMode is when they go there: "live" during the game, or after it (the
 	// default when empty).
 	WarcraftLogsMode string `json:"warcraftlogs_mode,omitempty"`
+	// SetupHidden: the first steps on the window's first page were put away.
+	SetupHidden bool `json:"setup_hidden,omitempty"`
 	// CRFeaturesOff lists the guild sync features (crloot.Feature*) switched
 	// off on this computer; every other feature is on.
 	CRFeaturesOff []string `json:"cr_features_off,omitempty"`

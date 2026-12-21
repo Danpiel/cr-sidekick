@@ -25,11 +25,16 @@ type Window struct {
 	title string
 	state func() State
 	act   Actions
+	// OnError is told why the window closed when it could not go on, e.g. without a working graphics driver. Set it
+	// before the first Show.
+	OnError func(error)
 
-	mu   sync.Mutex
-	win  *app.Window
-	last Page  // the page the window was on when it last closed
-	goTo *Page // a page Show asked for while the window is open
+	mu    sync.Mutex
+	win   *app.Window
+	drawn bool  // the open window has drawn a frame
+	last  Page  // the page the window was on when it last closed
+	goTo  *Page // a page Show asked for while the window is open
+	again bool  // Show was called and no frame was drawn since: a window that is closing opens again
 }
 
 // NewWindow returns the settings window, closed. state is called for every frame and must be quick.
@@ -40,21 +45,37 @@ func NewWindow(title string, state func() State, act Actions) *Window {
 // Show opens the window on page, or brings it to the front when it is open. PageKeep keeps the current page.
 func (w *Window) Show(page Page) {
 	w.mu.Lock()
-	defer w.mu.Unlock()
-	if w.win != nil {
-		if page != PageKeep {
-			w.goTo = &page
-		}
-		w.win.Perform(system.ActionRaise)
-		w.win.Invalidate()
+	if w.win == nil {
+		w.open(page)
+		w.mu.Unlock()
 		return
 	}
+	if page != PageKeep {
+		w.goTo = &page
+	}
+	w.again = true
+	win, drawn := w.win, w.drawn
+	// Not under the lock: Perform waits for the window's thread, whose frames take it.
+	w.mu.Unlock()
+	if drawn { // a window that is still opening comes to the front by itself
+		perform(win, system.ActionRaise)
+	}
+	win.Invalidate()
+}
+
+// open starts the window. The caller holds mu.
+func (w *Window) open(page Page) {
 	if page == PageKeep {
 		page = w.last
 	}
-	win := new(app.Window)
-	w.win = win
-	go w.loop(win, page)
+	w.win, w.drawn, w.again, w.goTo = new(app.Window), false, false, nil
+	go w.loop(w.win, page)
+}
+
+// perform is win.Perform for a window that may be closing right now: Gio panics when it is gone already.
+func perform(win *app.Window, a system.Action) {
+	defer func() { _ = recover() }()
+	win.Perform(a)
 }
 
 // Refresh redraws the window with a fresh State when it is open.
@@ -76,9 +97,10 @@ func (w *Window) IsOpen() bool {
 // Close closes the window when it is open.
 func (w *Window) Close() {
 	w.mu.Lock()
-	defer w.mu.Unlock()
-	if w.win != nil {
-		w.win.Perform(system.ActionClose)
+	win := w.win
+	w.mu.Unlock()
+	if win != nil {
+		perform(win, system.ActionClose)
 	}
 }
 
@@ -94,14 +116,25 @@ func (w *Window) loop(win *app.Window, page Page) {
 		switch e := win.Event().(type) {
 		case app.DestroyEvent:
 			w.mu.Lock()
+			w.last = u.page
 			if w.win == win {
 				w.win = nil
+				if w.again && e.Err == nil {
+					page := PageKeep
+					if w.goTo != nil {
+						page = *w.goTo
+					}
+					w.open(page)
+				}
 			}
-			w.last = u.page
 			w.mu.Unlock()
+			if e.Err != nil && w.OnError != nil {
+				w.OnError(e.Err)
+			}
 			return
 		case app.FrameEvent:
 			w.mu.Lock()
+			w.drawn, w.again = true, false
 			if w.goTo != nil {
 				u.page, w.goTo = *w.goTo, nil
 			}

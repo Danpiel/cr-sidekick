@@ -158,6 +158,17 @@ it at another site for development. See [the loot sync contract](docs/cr-loot-sy
 [the guild sync contract](docs/cr-guild-sync.md) and [the game data contract](docs/cr-gamedata.md) for the endpoints and
 file formats.
 
+## When something goes wrong
+
+- **Diagnostic logs → Open folder** on the **Game & app** page opens `%APPDATA%\chronicle-sidekick`: `uploader.log` is
+  what Sidekick did, `crash.log` holds a crash, and `freeze.log` what every part was waiting for when Sidekick stopped
+  answering for more than 30 seconds.
+- Starting Sidekick again while it runs opens the running one's window. `chronicle-sidekick.exe -quit` asks it to quit
+  and waits until it has; the Windows setup and the uninstaller do the same before they touch the program.
+- A fresh install looks for WoW in the background (the registry, Battle.net, the usual folders of local drives); until
+  it is done the window says so and nothing waits for it. **First steps** on the Combat logs page lists what is left to
+  set up, and goes away when all of it is done or with **Hide**.
+
 ## Development
 
 ```sh

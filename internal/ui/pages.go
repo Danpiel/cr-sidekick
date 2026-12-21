@@ -25,13 +25,23 @@ const recentWrite = 90 * time.Second
 // ---- Combat logs -------------------------------------------------------------------------------------------------
 
 func (u *UI) logsPage(s State) []layout.Widget {
-	return []layout.Widget{
-		func(gtx C) D { return u.statusCard(gtx, s) },
-		func(gtx C) D { return u.sitesCard(gtx, s) },
-		func(gtx C) D { return u.chronicleCard(gtx, s) },
-		func(gtx C) D { return u.autoUploadCard(gtx, s) },
-		func(gtx C) D { return u.logFilesCard(gtx, s) },
+	var cards []layout.Widget
+	setup := false
+	if steps := u.setupSteps(s); needsSetup(steps, s.SetupHidden) {
+		setup = true
+		cards = append(cards, func(gtx C) D { return u.setupCard(gtx, s, steps) })
 	}
+	// "Sign-in needed" is one of the first steps already.
+	if !setup || s.Engine.State != EngineReconnect {
+		cards = append(cards, func(gtx C) D { return u.statusCard(gtx, s) })
+	}
+	if len(s.Sites) > 0 {
+		cards = append(cards, func(gtx C) D { return u.sitesCard(gtx, s) })
+	}
+	return append(cards,
+		func(gtx C) D { return u.chronicleCard(gtx, s) },
+		func(gtx C) D { return u.logFilesCard(gtx, s) },
+	)
 }
 
 var stateKeys = [...]string{
@@ -50,6 +60,21 @@ func stateKey(s EngineState) string {
 		return stateKeys[s]
 	}
 	return stateKeys[EngineIdle]
+}
+
+// waitingForWoW is the engine's sentence for "nothing to do yet"; the window says what happens next instead.
+const waitingForWoW = "Waiting for WoW."
+
+func engineDetail(s State) string {
+	switch {
+	case s.Searching && len(s.Folders) == 0:
+		return i18n.T(s.Lang, "setup.searching")
+	case s.Engine.State != EngineIdle || s.Engine.Detail != waitingForWoW:
+		return i18n.Sentence(s.Lang, s.Engine.Detail)
+	case !s.AutoUpload:
+		return i18n.T(s.Lang, "site.manual")
+	}
+	return i18n.T(s.Lang, "state.idleDetail")
 }
 
 func (u *UI) statusCard(gtx C, s State) D {
@@ -87,7 +112,7 @@ func (u *UI) statusCard(gtx C, s State) D {
 			layout.Flexed(1, func(gtx C) D {
 				return column(gtx, 4,
 					func(gtx C) D { return u.text(gtx, 19, font.SemiBold, colText, i18n.T(L, stateKey(s.Engine.State))) },
-					func(gtx C) D { return u.para(gtx, i18n.Sentence(L, s.Engine.Detail)) },
+					func(gtx C) D { return u.para(gtx, engineDetail(s)) },
 				)
 			}),
 			hspace(16),
@@ -181,26 +206,17 @@ func (u *UI) chronicleCard(gtx C, s State) D {
 	})
 }
 
-func (u *UI) autoUploadCard(gtx C, s State) D {
+// autoUploadRow is the switch over all sites: on, the logs go up by themselves.
+func (u *UI) autoUploadRow(gtx C, s State) D {
 	L := s.Lang
-	return u.card(gtx, func(gtx C) D {
-		rows := []layout.Widget{
-			func(gtx C) D { return u.cardTitle(gtx, i18n.T(L, "logs.autoTitle"), nil) },
-			func(gtx C) D {
-				var status layout.Widget
-				if s.Chronicle.Connected && s.Chronicle.Target != TargetForeverLogs {
-					status = func(gtx C) D {
-						return layout.Inset{Top: 4}.Layout(gtx, func(gtx C) D {
-							return u.link(gtx, "logs:autoSettings", i18n.T(L, "logs.autoSettings"), u.act.ChronicleSettings)
-						})
-					}
-				}
-				return u.settingRow(gtx, i18n.T(L, "logs.auto"), i18n.T(L, "logs.autoDesc"), status, func(gtx C) D {
-					return u.toggle(gtx, "logs:auto", s.AutoUpload, true, u.act.SetAutoUpload)
-				})
-			},
+	var status layout.Widget
+	if s.Chronicle.Connected && s.Chronicle.Target != TargetForeverLogs {
+		status = func(gtx C) D {
+			return u.link(gtx, "logs:autoSettings", i18n.T(L, "logs.autoSettings"), u.act.ChronicleSettings)
 		}
-		return column(gtx, 14, rows...)
+	}
+	return u.settingRow(gtx, i18n.T(L, "logs.auto"), i18n.T(L, "logs.autoDesc"), status, func(gtx C) D {
+		return u.toggle(gtx, "logs:auto", s.AutoUpload, true, u.act.SetAutoUpload)
 	})
 }
 
@@ -210,7 +226,11 @@ func (u *UI) logFilesCard(gtx C, s State) D {
 		body := []layout.Widget{
 			func(gtx C) D { return u.cardTitle(gtx, i18n.T(L, "logs.files"), nil) },
 		}
-		if len(s.Folders) == 0 {
+		switch {
+		case len(s.Folders) > 0:
+		case s.Searching:
+			body = append(body, func(gtx C) D { return u.para(gtx, i18n.T(L, "setup.searching")) })
+		default:
 			body = append(body,
 				func(gtx C) D { return u.para(gtx, i18n.T(L, "logs.noFolders")) },
 				func(gtx C) D {
@@ -431,7 +451,7 @@ func (u *UI) featureRow(gtx C, L string, f Feature) D {
 		)
 	}
 	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-		layout.Rigid(func(gtx C) D { return u.featureIcon(gtx, f.Key, f.On) }),
+		layout.Rigid(func(gtx C) D { return flowIcon(gtx, featureDirs[f.Key], f.On) }),
 		hspace(14),
 		layout.Flexed(1, func(gtx C) D {
 			return column(gtx, 3,
@@ -445,19 +465,6 @@ func (u *UI) featureRow(gtx C, L string, f Feature) D {
 			return u.toggle(gtx, "feature:"+f.Key, f.On, true, func(on bool) { u.act.SetFeature(f.Key, on) })
 		}),
 	)
-}
-
-// featureIcon is a rounded tile with the feature's initial glyph, gold when the feature is on.
-func (u *UI) featureIcon(gtx C, key string, on bool) D {
-	glyph := map[string]string{"loot": "SR", "roster": "R", "bank": "B", "calendar": "C", "events": "E", "gamedata": "D"}[key]
-	sz := gtx.Dp(36)
-	bg, fg := colChip, colDim
-	if on {
-		bg, fg = colGoldSoft, colGold
-	}
-	gtx.Constraints = layout.Exact(image.Pt(sz, sz))
-	fill(gtx, image.Pt(sz, sz), gtx.Dp(9), bg)
-	return layout.Center.Layout(gtx, func(gtx C) D { return u.text(gtx, 13, font.Bold, fg, glyph) })
 }
 
 func (u *UI) addonCard(gtx C, s State) D {
@@ -486,7 +493,7 @@ func (u *UI) addonCard(gtx C, s State) D {
 			n++
 			body = append(body, hline, func(gtx C) D { return u.addonRow(gtx, L, f, g.AddonLatest) })
 		}
-		if n == 0 {
+		if n == 0 && !s.Searching {
 			body = append(body, func(gtx C) D { return u.text(gtx, 13, font.Normal, colWarn, i18n.T(L, "addon.noForever")) })
 		}
 		return column(gtx, 14, body...)
@@ -636,7 +643,11 @@ func (u *UI) foldersCard(gtx C, s State) D {
 			func(gtx C) D { return u.cardTitle(gtx, i18n.T(L, "folders.title"), actions) },
 		}
 		if len(s.Folders) == 0 {
-			body = append(body, func(gtx C) D { return u.para(gtx, i18n.T(L, "folders.none")) })
+			none := i18n.T(L, "folders.none")
+			if s.Searching {
+				none = i18n.T(L, "setup.searching")
+			}
+			body = append(body, func(gtx C) D { return u.para(gtx, none) })
 		}
 		for _, f := range s.Folders {
 			f := f
@@ -753,8 +764,8 @@ func (u *UI) accentCard(gtx C, col color.NRGBA, w layout.Widget) D {
 			fill(gtx, sz, r, colPanel)
 			defer clip.UniformRRect(image.Rectangle{Max: sz}, r).Push(gtx.Ops).Pop()
 			paint.LinearGradientOp{
-				Stop1: f32.Pt(0, 0), Color1: alpha(col, 0x1c),
-				Stop2: f32.Pt(float32(sz.X)*0.6, 0), Color2: alpha(col, 0),
+				Stop1: f32.Pt(0, 0), Color1: alpha(col, 0x0c),
+				Stop2: f32.Pt(float32(sz.X), 0), Color2: alpha(col, 0),
 			}.Add(gtx.Ops)
 			paint.PaintOp{}.Add(gtx.Ops)
 			stroke(gtx, sz, r, float32(gtx.Dp(1)), alpha(col, 0x55))
@@ -1034,6 +1045,8 @@ func (u *UI) sitesCard(gtx C, s State) D {
 		body := []layout.Widget{
 			func(gtx C) D { return u.cardTitle(gtx, i18n.T(L, "site.title"), nil) },
 			func(gtx C) D { return u.para(gtx, i18n.T(L, "site.desc")) },
+			hline,
+			func(gtx C) D { return u.autoUploadRow(gtx, s) },
 		}
 		for _, site := range s.Sites {
 			site := site
