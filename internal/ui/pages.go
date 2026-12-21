@@ -317,6 +317,12 @@ func (u *UI) guildConnCard(gtx C, s State) D {
 					return u.para(gtx, line)
 				},
 				func(gtx C) D {
+					if !g.Member {
+						return D{}
+					}
+					return u.text(gtx, 13, font.Normal, colMuted, i18n.T(L, "guild.memberText"))
+				},
+				func(gtx C) D {
 					return row(gtx, 8,
 						func(gtx C) D {
 							return u.button(gtx, "guild:sync", btnPrimary, i18n.T(L, "guild.syncNow"), true, u.act.SyncGuild)

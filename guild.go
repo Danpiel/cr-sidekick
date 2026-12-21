@@ -115,6 +115,7 @@ func (a *app) guildState(st store.State) ui.Guild {
 	}
 	g.Code = ls.Code
 	g.LastSync = ls.LastSync
+	g.Member = ls.Member
 	g.Err = ls.Message
 	switch ls.State {
 	case crloot.StatePairing:

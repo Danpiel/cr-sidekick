@@ -26,8 +26,9 @@ type fakeSite struct {
 
 	mu          sync.Mutex
 	officer     bool
-	syncStatus  int // 0 means 200
-	awardStatus int // 0 means 200
+	member      bool // a member who is not an officer (Me.Member)
+	syncStatus  int  // 0 means 200
+	awardStatus int  // 0 means 200
 	sync        SyncResponse
 	etag        string
 	syncCalls   int
@@ -106,7 +107,8 @@ func newFakeSite(t *testing.T) *fakeSite {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		f.meCalls++
-		writeJSON(w, http.StatusOK, Me{Name: "Данпиэль", Officer: f.officer, Guild: "Chain Reaction"})
+		role := map[bool]string{true: "officer", false: "member"}[f.officer]
+		writeJSON(w, http.StatusOK, Me{Name: "Данпиэль", Officer: f.officer, Member: f.member || f.officer, Role: role, Guild: "Chain Reaction"})
 	}))
 	mux.HandleFunc("POST /api/sidekick/revoke", auth(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()

@@ -135,6 +135,7 @@ type Service struct {
 	state      State
 	name       string
 	guild      string
+	member     bool // connected as a member who is not an officer (Status.Member)
 	lastSync   time.Time
 	raids      int
 	haveRaids  bool
@@ -275,6 +276,7 @@ func (s *Service) Status() Status {
 		st.State, st.Message = StateDisconnected, s.pairMsg
 	default:
 		st.State, st.Name, st.Guild, st.Message = s.state, s.name, s.guild, s.errMsg
+		st.Member = s.member && s.state == StateConnected
 		st.LastSync, st.Raids, st.HaveRaids = s.lastSync, s.raids, s.haveRaids
 	}
 	return st
@@ -405,9 +407,15 @@ func (s *Service) pass(ctx context.Context, c *api, f Features, pr *passResult) 
 			return err
 		}
 		s.me = &me
-		if !me.Officer {
+		if !me.Officer && !me.Member {
 			return ErrForbidden
 		}
+	}
+	// A member's Sidekick (not an officer): the raids and reserves into the
+	// game and game data to the site; the officers' uploads are not its.
+	officer := s.me.Officer
+	if !officer {
+		f = f.ForMember()
 	}
 	first := s.syncReserves(ctx, c, f, pr)
 	if authError(first) {
@@ -417,7 +425,7 @@ func (s *Service) pass(ctx context.Context, c *api, f Features, pr *passResult) 
 	if f.Loot || f.Roster || f.Bank || f.Calendar || f.GameData {
 		scan = s.scanSaved(f)
 	}
-	if f.Loot {
+	if f.Loot && officer {
 		if err := s.syncAwards(ctx, c, scan, pr); err != nil && (first == nil || authError(err)) {
 			first = err
 		}
@@ -469,8 +477,10 @@ func (s *Service) pass(ctx context.Context, c *api, f Features, pr *passResult) 
 			}
 		}
 	}
-	if err := s.syncGuild(ctx, c, f, scan, pr); err != nil {
-		return err // 401 or 403
+	if officer {
+		if err := s.syncGuild(ctx, c, f, scan, pr); err != nil {
+			return err // 401 or 403
+		}
 	}
 	if f.GameData {
 		if err := s.syncGameData(ctx, c, scan, pr); err != nil {
@@ -502,6 +512,7 @@ func (s *Service) finish(creds *Credentials, err error, f Features, pr *passResu
 			s.name = s.me.Name
 		}
 		s.guild = s.me.Guild
+		s.member = !s.me.Officer && s.me.Member
 	}
 	for _, name := range FeatureNames {
 		st := s.feature[name]

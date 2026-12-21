@@ -68,7 +68,13 @@ Every API answer is JSON (`Content-Type: application/json`), errors as `{"error"
 
 ### Pairing: OAuth 2.0 device authorization (RFC 8628)
 
-Only the guild master and officers connect a Sidekick: they run the loot.
+Any guild member connects a Sidekick; what it does follows its owner at each request. The guild master's and
+officers' does everything here. A member's who is not an officer (`GET /api/sidekick/me` says `"member": true,
+"officer": false, "role": "member"`) reads the raids and their reserves (`GET /api/loot/sync`, into `LootSync.lua`
+for signing up and SR in game) and uploads game data (`POST /api/gamedata`); Sidekick then skips every other
+upload, and writes `features` with `roster`, `bank` and `calendar` false so the member's addon does not record the
+guild's data. The site answers those uploads 403 `not_officer`, and a token of someone who left the guild 403
+`not_member` everywhere (Sidekick 0.37.0 and newer; older ones stop at `"officer": false`).
 
 `POST /api/sidekick/device` form `client_id=chronicle-sidekick`, optional `name` (the computer's name) →
 
@@ -77,7 +83,7 @@ Only the guild master and officers connect a Sidekick: they run the loot.
  "verification_uri_complete": "https://cr.danpiel.net/sidekick?code=ABCD-EFGH", "expires_in": 600, "interval": 5}
 ```
 
-The user opens `verification_uri_complete`, signs in on the site and approves (officers only).
+The user opens `verification_uri_complete`, signs in on the site and approves (any guild member).
 
 `POST /api/sidekick/token` form `grant_type=urn:ietf:params:oauth:grant-type:device_code`, `device_code`,
 `client_id` → `200 {"access_token": "crs_…", "token_type": "Bearer", "name": "<who approved>"}` or `400

@@ -609,3 +609,40 @@ func BenchmarkGameDataDecode(b *testing.B) {
 		}
 	}
 }
+
+// A member's Sidekick (not an officer): the raids and reserves into the game and its game data to the site, nothing
+// of the officers' uploads (awards, the guild's roster, bank and calendar), and the addon told not to record the
+// guild's data. Out of the guild altogether: nothing at all.
+func TestSyncMember(t *testing.T) {
+	t.Parallel()
+	install := foreverTestInstall(t, "1.60.1.71542")
+	h := newHarness(t, install)
+	h.site.set(func(f *fakeSite) { f.officer, f.member, f.gameAnswer = false, true, gameStored(3) })
+	ctx := context.Background()
+	path := savedPath(install, "ACCOUNT1")
+	writeSavedGame(t, path, lt{"format": 1, "buckets": la{gameSample("1.60.1.71542", 5)}})
+
+	h.svc.Sync(ctx)
+	st := h.svc.Status()
+	require.Equal(t, StateConnected, st.State)
+	require.True(t, st.Member)
+	h.site.mu.Lock()
+	require.Positive(t, h.site.syncCalls, "the raids and reserves are read")
+	require.Empty(t, h.site.rosterPosts)
+	require.Empty(t, h.site.bankPosts)
+	require.Empty(t, h.site.calPosts)
+	h.site.mu.Unlock()
+	require.Empty(t, h.site.postedUIDs(), "no awards from a member")
+	require.Len(t, h.site.gameRequestsSent(), 1, "a member's game data goes up")
+	text, err := os.ReadFile(LootSyncPath(install))
+	require.NoError(t, err)
+	require.Contains(t, string(text), "features = { loot = true, roster = false, bank = false, calendar = false, events = true, gamedata = true },")
+
+	// Left the guild: the site says neither officer nor member, and nothing goes.
+	h.site.set(func(f *fakeSite) { f.member = false })
+	writeSavedGame(t, path, lt{"format": 1, "buckets": la{gameSample("1.60.1.71542", 6)}})
+	h.svc.Sync(ctx)
+	require.Equal(t, StateNotOfficer, h.svc.Status().State)
+	require.False(t, h.svc.Status().Member)
+	require.Len(t, h.site.gameRequestsSent(), 1)
+}

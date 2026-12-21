@@ -35,6 +35,14 @@ type Features struct {
 	GameData bool `json:"gamedata"`
 }
 
+// ForMember is what a member's Sidekick (Me.Member, not an officer) does of the switches: the raids and reserves into
+// the game (Loot, Events) and game data to the site. The guild's roster, bank and calendar are the officers', so the
+// addon is told not to record them.
+func (f Features) ForMember() Features {
+	f.Roster, f.Bank, f.Calendar = false, false, false
+	return f
+}
+
 // AllFeatures has every feature on, the default.
 func AllFeatures() Features {
 	return Features{Loot: true, Roster: true, Bank: true, Calendar: true, Events: true, GameData: true}
@@ -207,7 +215,9 @@ type Status struct {
 	// Name is who signed in, as the site knows them.
 	Name string
 	// Guild is the site's guild (GET /api/sidekick/me).
-	Guild     string
+	Guild string
+	// Member: connected as a guild member who is not an officer (Me.Member): raids, reserves and game data only.
+	Member    bool
 	LastSync  time.Time
 	Raids     int // raids written to the game by the last sync
 	HaveRaids bool

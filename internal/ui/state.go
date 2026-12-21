@@ -150,6 +150,8 @@ type Guild struct {
 	AddonLatest   string // the newest addon release, "" while unknown
 	AddonChecking bool
 	AddonAuto     bool // a newer release is installed by itself as soon as it is out
+	// Member: connected as a guild member who is not an officer: raids, reserves and game data only.
+	Member bool
 }
 
 // Feature is one thing the bridge carries, with its switch and what it moved last.

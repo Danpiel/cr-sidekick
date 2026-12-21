@@ -44,10 +44,13 @@ func (e *HTTPError) Error() string {
 	return fmt.Sprintf("cr loot: HTTP %d: %s", e.Status, detail)
 }
 
-// Me is GET /api/sidekick/me.
+// Me is GET /api/sidekick/me. Member is a guild member who is not an officer (sites before it say officer or
+// nothing): their Sidekick reads the raids and reserves and uploads game data only.
 type Me struct {
 	Name    string `json:"name"`
 	Officer bool   `json:"officer"`
+	Member  bool   `json:"member"`
+	Role    string `json:"role"`
 	Guild   string `json:"guild"`
 }
 
