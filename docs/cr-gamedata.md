@@ -38,9 +38,10 @@ enough to stop the usual cases:
    the install's version look like `1.N.N.N` and agree, the locale is one of the game's eleven, and the
    token is a connected Sidekick's, which only the guild's officers have. The build must be one
    wago.tools lists for `wowf` (read once a day): a bucket of a build it doesn't list, or while the list
-   can't be read, is kept but left out of the export until it is listed. WoW Forever has no realms in the
-   Battle.net API, and in the game `GetRealmName()` names the ruleset ("Обычный"), so the realm is checked
-   only against `GAMEDATA_REALMS` when that is set: a bucket of another realm is then refused (the owners'
+   can't be read, is kept but left out of the export until it is listed. WoW Forever is one world with no
+   realms: the addon always sends `Forever` (up to 1.21.1 it took the character's surname for a realm, so older
+   buckets carry one per surname). The realm is checked only against `GAMEDATA_REALMS`
+   when that is set: a bucket of another realm is then refused (the owners'
    `/tools` page lists the last refusals). Each record is checked too: IDs whole numbers 1–2^31, counts whole and not negative,
    positions in range, texts at most 200 characters; a record that fails is dropped, not the bucket.
 4. **Build.** `build_data.py` reads the export's builds only when wago.tools lists them for `wowf`, and
@@ -71,7 +72,7 @@ ChainReactionCompanionGameData = {
 	format = 1,
 	buckets = {
 		{
-			build = "1.60.1.71542", interface = 16001, locale = "ruRU", realm = "Thunderstrike",
+			build = "1.60.1.71542", interface = 16001, locale = "ruRU", realm = "Forever",
 			region = 3, portal = "eu", project = 14, first = 1797400000, last = 1797460000, axes = 1,
 			loot = { ... }, creatures = { ... }, encounters = { ... }, npcs = { ... },
 			vendors = { ... }, trainers = { ... }, turn_ins = { ... }, recipes = { ... }, items = { ... },
@@ -202,7 +203,7 @@ once it is cached).
   "install": { "product": "wowf", "version": "1.60.1.71542" },
   "addon": "1.15.0",
   "bucket": { "axes": 1, "build": "1.60.1.71542", "first": 1797400000, "interface": 16001, "last": 1797460000,
-              "locale": "ruRU", "portal": "eu", "project": 14, "realm": "Thunderstrike", "region": 3 },
+              "locale": "ruRU", "portal": "eu", "project": 14, "realm": "Forever", "region": 3 },
   "datasets": { "loot": { … }, "creatures": { … }, "…": { … } }
 }
 ```
