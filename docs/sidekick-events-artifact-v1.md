@@ -5,7 +5,7 @@ WoW Forever combat-log upload. This artifact is distinct from the Wrath
 `sidekick_storage` artifact.
 
 The generic `sidekick-events` artifact carries addon event collections. Version 1
-captures the complete Forever `ChronicleCompanionForeverDB.collections` table, including unknown future
+captures the complete Forever `ChainReactionCompanionDB.collections` table, including unknown future
 collections such as battleground events. The `collections_lua` field is generic: it includes `scouting` and future
 siblings such as battleground collections without interpreting their subfields.
 New collections inside that container do not require a new artifact kind.
@@ -42,12 +42,12 @@ Per account Sidekick takes the file of the installed addon folder (`Interface/Ad
 `ChronicleCompanionForever`), and the other name's when that file is missing. `source` names the file taken.
 
 The file must contain exactly one assignment to the global
-`ChronicleCompanionForeverDB`. Sidekick ignores missing files. It rejects
+`ChainReactionCompanionDB`. Sidekick ignores missing files. It rejects
 symlinks and non-regular source files. The `account` value is the account
 directory basename. Sidekick does not combine or deduplicate player GUID maps
 across accounts. Sidekick reads and validates every regular, non-symlink candidate
 and selects the one with the newest effective freshness. Effective freshness is
-`ChronicleCompanionForeverDB.collections.last_updated` when it is a finite,
+`ChainReactionCompanionDB.collections.last_updated` when it is a finite,
 non-negative integer Lua number, interpreted as a Unix instant in seconds;
 otherwise it is that file's filesystem modification instant (including subsecond
 precision). Numeric strings, negative values, fractional values, and other types

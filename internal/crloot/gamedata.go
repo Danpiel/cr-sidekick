@@ -28,7 +28,7 @@ import (
 	"github.com/Danpiel/cr-sidekick/internal/wowdir"
 )
 
-// gameDataGlobal is the addon's SavedVariables global of game data, in the same file as ChronicleCompanionForeverDB.
+// gameDataGlobal is the addon's SavedVariables global of game data, in the same file as ChainReactionCompanionDB.
 const gameDataGlobal = "ChainReactionCompanionGameData"
 
 // gameDataKeyPrefix keys the game data buckets in the ledger, apart from every other upload's keys:

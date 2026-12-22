@@ -80,3 +80,20 @@ func TestExtractRejectsExecutableOrAmbiguousLua(t *testing.T) {
 		require.Error(t, err, body)
 	}
 }
+
+// The game writes every global of the addon's .toc into one file, and the addon renamed its own in 1.20.0.
+func TestExtractFindsTheAddonsTableAmongTheGlobals(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct{ src, want string }{
+		"with game data": {"\nChronicleCompanionForeverDB = { collections = { 1 } }\nChainReactionCompanionGameData = { collections = { 9 } }\nLibDanpielUIDB = nil\n", "{ 1 }"},
+		"the new name":   {"ChainReactionCompanionDB = { collections = { 2 } }\nChronicleCompanionForeverDB = nil\n", "{ 2 }"},
+		"both names":     {"ChainReactionCompanionDB = { collections = { 2 } }\nChronicleCompanionForeverDB = { collections = { 1 } }\n", "{ 1 }"},
+	} {
+		got, present, err := foreverscouting.Extract([]byte(tc.src))
+		require.NoError(t, err, name)
+		require.True(t, present, name)
+		require.Equal(t, tc.want, got, name)
+	}
+	_, _, err := foreverscouting.Extract([]byte("ChainReactionCompanionDB = {}\nChainReactionCompanionDB = {}\n"))
+	require.ErrorContains(t, err, "duplicate")
+}

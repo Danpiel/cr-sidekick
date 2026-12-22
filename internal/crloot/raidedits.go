@@ -14,7 +14,7 @@ const MaxRaidEditsPerRequest = 50
 const raidEditKeyPrefix = "raidedit:"
 
 // RaidEdit is a change an officer made to a site raid in game
-// (ChronicleCompanionForeverDB.loot.RaidEdits), as POST /api/loot/raids takes
+// (ChainReactionCompanionDB.loot.RaidEdits), as POST /api/loot/raids takes
 // it. Status, Title, Starts and SR are empty or 0 when unchanged.
 type RaidEdit struct {
 	UID    string `json:"uid"`
@@ -33,7 +33,7 @@ func (e RaidEdit) Fingerprint() string {
 	return fingerprint(e.UID, e.Raid, e.Status, e.Title, e.Starts, e.SR, e.At, e.By)
 }
 
-// RaidEditsFromSavedVariables decodes ChronicleCompanionForeverDB.loot.RaidEdits.
+// RaidEditsFromSavedVariables decodes ChainReactionCompanionDB.loot.RaidEdits.
 // Records without a Uid or a raid are skipped.
 func RaidEditsFromSavedVariables(src []byte) ([]RaidEdit, error) {
 	d, err := decodeSaved(src)

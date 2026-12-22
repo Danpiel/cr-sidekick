@@ -3,7 +3,7 @@
 Sidekick carries raid loot between the guild site **https://cr.danpiel.net** and the WoW Forever addon
 **Chain Reaction Companion** (its loot module, `/cr` in game, `/crl` too; its folder is `ChainReactionCompanion`,
 `ChronicleCompanionForever` before the rename, and its SavedVariables global kept the name
-`ChronicleCompanionForeverDB`). The guild distributes loot by
+`ChainReactionCompanionDB`). The guild distributes loot by
 **SR > MS+1 > OS**: soft reserves first, then main-spec rolls where each main-spec win adds +1 for the rest
 of the raid and the fewest +1 win, then off-spec rolls.
 
@@ -48,7 +48,7 @@ writes SavedVariables at `/reload`, logout and exit. So:
   of the later raids of that lockout ("Boss kills" below).
 
 The feature is separate from Chronicle: its own sign-in, its own server, and none of its data goes into
-`ChronicleCompanionForeverDB.collections` (which Sidekick drains to Chronicle).
+`ChainReactionCompanionDB.collections` (which Sidekick drains to Chronicle).
 
 ### The cooldown between changes
 
@@ -386,7 +386,7 @@ Lua assignment:
 ```lua
 -- CR Sidekick: Chain Reaction loot from https://cr.danpiel.net. Do not edit: Sidekick rewrites it.
 -- sha256:<hex of the canonical raids JSON>
-ChronicleLootSync = {
+ChainReactionLootSync = {
 	version = 1,
 	site = "https://cr.danpiel.net",
 	guild = "Chain Reaction",
@@ -419,6 +419,7 @@ ChronicleLootSync = {
 			at = 1764870000, updated = 1764870000 },
 	},
 }
+ChronicleLootSync = ChainReactionLootSync -- for the addon before 1.20.0
 ```
 
 - Strings are Lua literals in double quotes: `\\`, `\"`, `\n`, `\r`, other control bytes as `\ddd`; UTF-8
@@ -439,6 +440,8 @@ ChronicleLootSync = {
   kill the game saved at or before `uploaded.kills` is on the site in that version (or was refused), and the
   raids' `loot` lists of the same file already leave off the bosses it killed. 0 until the first such upload, or
   with the `loot` switch off (`uploaded = { …, orders = 0, kills = 0 }`).
+- The last line gives the table its name from before Sidekick 0.39.0, which the addon before 1.20.0 reads. To the addon
+  `ChainReactionLootSync` is also the sign that this Sidekick reads `ChainReactionCompanionDB` (below).
 - LF line endings, no BOM.
 
 ### `WTF/Account/<account>/SavedVariables/ChainReactionCompanion.lua` (the addon writes)
@@ -447,12 +450,17 @@ The game names the file after the addon's folder, so the old version writes `Chr
 reads, per account, the file of the installed folder (the new name first), else the other name's. While the game is
 closed and the renamed addon is installed, Sidekick copies `ChronicleCompanionForever.lua` and `.lua.bak` to
 `ChainReactionCompanion.lua` and `.lua.bak` in every account that has no `ChainReactionCompanion.lua` yet, so the
-renamed addon starts with the data the old one saved; the global inside is the same.
+renamed addon starts with the data the old one saved.
 
-The addon keeps its award log in `ChronicleCompanionForeverDB.loot`, outside `collections`:
+The global was `ChronicleCompanionForeverDB` until the addon's 1.20.0. The addon moves the data to
+`ChainReactionCompanionDB` as it loads, and saves it under the old name too while the `LootSync.lua` beside it is of a
+Sidekick before 0.39.0, which reads only that. A file with a table under both names holds the same data twice, and the
+old name is the one in use: it is what an old Sidekick changes.
+
+The addon keeps its award log in `ChainReactionCompanionDB.loot`, outside `collections`:
 
 ```lua
-ChronicleCompanionForeverDB = {
+ChainReactionCompanionDB = {
 	["loot"] = {
 		["Version"] = 1,
 		["Awards"] = {

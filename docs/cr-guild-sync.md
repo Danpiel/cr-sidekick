@@ -1,7 +1,7 @@
 # Chain Reaction guild sync
 
 Sidekick is the bridge between the guild site [cr.danpiel.net](https://cr.danpiel.net) and the WoW Forever addon
-Chain Reaction Companion (`/cr`; folder `ChainReactionCompanion`, `ChronicleCompanionForever` before the rename; SavedVariables global `ChronicleCompanionForeverDB`). The addon cannot do HTTP, so Sidekick carries data both ways through files:
+Chain Reaction Companion (`/cr`; folder `ChainReactionCompanion`, `ChronicleCompanionForever` before the rename; SavedVariables global `ChainReactionCompanionDB`, `ChronicleCompanionForeverDB` before 1.20.0). The addon cannot do HTTP, so Sidekick carries data both ways through files:
 
 ```
 site ──GET /api/loot/sync──▶ Sidekick ──LootSync.lua──▶ addon (raids, upcoming events, features)
@@ -116,7 +116,7 @@ Answer: `{"status": "updated|stale", "events": 3}`.
 ## `LootSync.lua` additions
 
 ```lua
-ChronicleLootSync = {
+ChainReactionLootSync = {
 	version = 1, site = "…", guild = "…", generated = 1796413531,
 	features = { loot = true, roster = true, bank = true, calendar = true, events = true, gamedata = true },
 	uploaded = { awards = 1796413531, roster = 1796413531, bank = 1796410020, calendar = 0, raids = 0, signups = 0, orders = 0, kills = 0 },
@@ -157,10 +157,10 @@ show them. Both are 0 while loot is switched off.
 
 ## SavedVariables additions
 
-The addon keeps guild data in `ChronicleCompanionForeverDB.guild`, next to `loot` and apart from `collections`:
+The addon keeps guild data in `ChainReactionCompanionDB.guild`, next to `loot` and apart from `collections`:
 
 ```lua
-ChronicleCompanionForeverDB.guild = {
+ChainReactionCompanionDB.guild = {
 	Version = 1,
 	Counter = 12,
 	Roster = {   -- roster changes, kept 60 days

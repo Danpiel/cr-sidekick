@@ -177,7 +177,7 @@ It watches `Logs/WoWCombatLog*.txt` and supports uploading on game exit. Sidekic
 selects the newest regular, non-symlink addon SavedVariables file (`ChainReactionCompanion.lua`, or
 `ChronicleCompanionForever.lua` before the addon's rename, per account the installed folder's name first) across
 accounts by effective freshness: a valid
-`ChronicleCompanionForeverDB.collections.last_updated` is a finite,
+`ChainReactionCompanionDB.collections.last_updated` is a finite,
 non-negative integer Lua number interpreted as a Unix instant in seconds;
 missing or invalid markers fall back to the filesystem modification instant,
 including subsecond precision. Every regular candidate is parsed for the marker.
@@ -187,7 +187,7 @@ time and warn if selected. The wall-clock marker from [addon commit
 1908c7d](https://github.com/Emyrk/ChronicleCompanionForever/commit/1908c7d9f8360ab31f71ab3c9a903d25bf884844)
 is updated on collection mutations, including initialization, not settings changes
 or no-ops. It is not a monotonic sequence number or acknowledgement. When that
-file has non-empty, valid `ChronicleCompanionForeverDB.collections`
+file has non-empty, valid `ChainReactionCompanionDB.collections`
 data, Sidekick also sends the distinct `forever_events` multipart JSON artifact defined in
 [`sidekick-events-artifact-v1.md`](sidekick-events-artifact-v1.md). Forever
 does not use the Wrath `sidekick_storage` field. Missing, empty, or invalid

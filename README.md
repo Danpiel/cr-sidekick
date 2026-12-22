@@ -152,7 +152,7 @@ Development copies (links, git checkouts) are never touched. Installing the rena
 `ChronicleCompanionForever` is moves the old folder to the backups too, so the game never loads both. While the game
 is closed, Sidekick copies each account's `ChronicleCompanionForever.lua` (and `.lua.bak`) to
 `ChainReactionCompanion.lua` where that file does not exist yet: the game names the SavedVariables file after the
-folder, and the global inside, `ChronicleCompanionForeverDB`, kept its name. `-loot-server` or `CR_LOOT_URL` points
+folder. The addon itself renames the global inside to `ChainReactionCompanionDB`. `-loot-server` or `CR_LOOT_URL` points
 it at another site for development. See [the loot sync contract](docs/cr-loot-sync.md),
 [the guild sync contract](docs/cr-guild-sync.md) and [the game data contract](docs/cr-gamedata.md) for the endpoints and
 file formats.
@@ -189,7 +189,7 @@ What a version before 0.39.0 left under the name Chronicle Sidekick moves at the
 - Releases carry every portable asset under both names, `CR-Sidekick-*` and `Chronicle-Sidekick-*`: versions before
   0.39.0 update themselves by the old one.
 - What still says Chronicle means the log site [chronicleclassic.com](https://chronicleclassic.com), its protocols and
-  its addons, or the guild addon's own saved data (`ChronicleCompanionForeverDB`).
+  its addons. The guild addon renames its saved data (`ChronicleCompanionForeverDB`) itself; Sidekick reads both names.
 
 ## Development
 

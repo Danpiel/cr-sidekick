@@ -78,9 +78,9 @@ func TestRenderLootSyncMatchesContract(t *testing.T) {
 	require.False(t, strings.HasPrefix(string(got), "\xef\xbb\xbf"))
 
 	// The file is Lua data the decoder (and so the game) reads back.
-	globals, err := DecodeSavedVariables(got)
+	globals, err := DecodeSavedVariables(withoutAlias(t, got))
 	require.NoError(t, err)
-	root := globals["ChronicleLootSync"].(*Table)
+	root := globals[lootSyncGlobal].(*Table)
 	raid := root.Get("raids").(*Table).Get(1).(*Table)
 	require.Equal(t, "Огненные Недра", raid.Get("zoneName"))
 	require.Equal(t, "Choker of the Fire Lord", raid.Get("items").(*Table).Get(18814).(*Table).Get("name"))
@@ -115,12 +115,12 @@ func TestRenderLootSyncEventsAndFeatures(t *testing.T) {
 		"\t\t{ id = \"raid-12\", title = \"Огненные Недра\", starts = 1796420700, kind = \"raid\", zoneName = \"Огненные Недра\",\n"+
 		"\t\t  signups = 18, url = \"https://cr.danpiel.net/loot/12\", calendar = false },\n"+
 		"\t},\n\tcrafts = {\n")
-	require.True(t, strings.HasSuffix(text, "\t},\n}\n"), text)
+	require.True(t, strings.HasSuffix(string(withoutAlias(t, got)), "\t},\n}\n"), text)
 	require.Equal(t, sum, fileSHA(got))
 
-	globals, err := DecodeSavedVariables(got)
+	globals, err := DecodeSavedVariables(withoutAlias(t, got))
 	require.NoError(t, err)
-	root := globals["ChronicleLootSync"].(*Table)
+	root := globals[lootSyncGlobal].(*Table)
 	event := root.Get("events").(*Table).Get(1).(*Table)
 	require.Equal(t, "raid-12", event.Get("id"))
 	require.Equal(t, false, event.Get("calendar"))
@@ -204,9 +204,9 @@ func TestRenderLootSyncEmptyAndEscaped(t *testing.T) {
 	require.Contains(t, text, `items = { [3] = { name = "a", quality = 0 }, [20] = { name = "b", quality = 0 }, ["x]"] = { name = "odd", quality = 0 } },`)
 	require.True(t, strings.HasPrefix(text, "-- CR Sidekick: Chain Reaction loot from https://cr.danpiel.net. Do not edit"))
 
-	globals, err := DecodeSavedVariables(got)
+	globals, err := DecodeSavedVariables(withoutAlias(t, got))
 	require.NoError(t, err)
-	root := globals["ChronicleLootSync"].(*Table)
+	root := globals[lootSyncGlobal].(*Table)
 	decoded := root.Get("raids").(*Table).Get(1).(*Table)
 	require.Equal(t, raid.Title, decoded.Get("title"), "escapes round-trip")
 	third := root.Get("raids").(*Table).Get(3).(*Table)

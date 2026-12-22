@@ -428,9 +428,9 @@ func TestRenderLootSyncKills(t *testing.T) {
 	require.Equal(t, sum, fileSHA(got))
 	require.NotEqual(t, lootSha(nil, nil, AllFeatures(), Uploaded{}), sum, "uploaded.kills is covered")
 
-	globals, err := DecodeSavedVariables(got)
+	globals, err := DecodeSavedVariables(withoutAlias(t, got))
 	require.NoError(t, err)
-	require.Equal(t, 1765400100.0, globals["ChronicleLootSync"].(*Table).Get("uploaded").(*Table).Get("kills"))
+	require.Equal(t, 1765400100.0, globals[lootSyncGlobal].(*Table).Get("uploaded").(*Table).Get("kills"))
 	path := filepath.Join(t.TempDir(), LootSyncFile)
 	require.NoError(t, os.WriteFile(path, got, 0o644))
 	runLua(t, "dofile("+luaString(path)+")\n"+`assert(ChronicleLootSync.uploaded.kills == 1765400100)

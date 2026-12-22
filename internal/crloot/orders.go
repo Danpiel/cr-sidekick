@@ -23,7 +23,7 @@ const (
 )
 
 // GameOrder is a craft order record taken in game
-// (ChronicleCompanionForeverDB.loot.Orders), as POST /api/loot/orders takes
+// (ChainReactionCompanionDB.loot.Orders), as POST /api/loot/orders takes
 // it: a new order (Kind "new": Name asks Crafter for Recipe) or an answer to
 // one (Kind "move": Name, the sender, sets Order to Status).
 type GameOrder struct {
@@ -53,7 +53,7 @@ func (o GameOrder) Fingerprint() string {
 	return fingerprint(o.UID, o.Kind, o.Name, o.Recipe, o.Crafter, o.Note, o.Order, o.Status, o.At, o.Changed, o.By)
 }
 
-// OrdersFromSavedVariables decodes ChronicleCompanionForeverDB.loot.Orders.
+// OrdersFromSavedVariables decodes ChainReactionCompanionDB.loot.Orders.
 // Records without a Uid or a Kind are skipped.
 func OrdersFromSavedVariables(src []byte) ([]GameOrder, error) {
 	d, err := decodeSaved(src)

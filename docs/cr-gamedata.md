@@ -62,7 +62,7 @@ a disagreement shows and the build takes the value seen most often: prices per s
 
 ## In the game: `ChainReactionCompanionGameData`
 
-The addon's second SavedVariables global, in the same file as `ChronicleCompanionForeverDB`
+The addon's second SavedVariables global, in the same file as `ChainReactionCompanionDB`
 (`WTF/Account/<account>/SavedVariables/ChainReactionCompanion.lua`). It holds running totals: Sidekick
 always sends a bucket whole, and the site replaces that contributor's earlier copy of it.
 
@@ -82,9 +82,9 @@ ChainReactionCompanionGameData = {
 
 At most six buckets are kept; when a seventh starts, the one with the oldest `last` goes. A bucket is
 capped at 20000 records in all (a new record is then not added; counters of existing ones still rise).
-It records only where a connected Sidekick wrote LootSync.lua (`ChronicleLootSync.version == 1`; the
+It records only where a connected Sidekick wrote LootSync.lua (`ChainReactionLootSync.version == 1`; the
 release's copy is empty, so a game without Sidekick keeps nothing it could not send) and its switch is on:
-`ChronicleLootSync.features.gamedata ~= false` (one without the switch counts as on). Nothing names a character or a player: no
+`ChainReactionLootSync.features.gamedata ~= false` (one without the switch counts as on). Nothing names a character or a player: no
 names, no GUIDs, no guild; a turn-in says only the character's level, race and side.
 
 Integer keys are numbers in Lua (`items = { [2589] = {...} }`) and become strings in JSON. Positions are

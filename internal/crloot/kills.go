@@ -15,7 +15,7 @@ const MaxKillsPerRequest = 50
 const killKeyPrefix = "kill:"
 
 // BossKill is a raid boss kill an officer's addon saw in a guild raid
-// (ChronicleCompanionForeverDB.loot.Kills), as POST /api/loot/kills takes it.
+// (ChainReactionCompanionDB.loot.Kills), as POST /api/loot/kills takes it.
 // The site learns from the kills which bosses of the weekly lockout are dead
 // already, so the later raids of the same lockout leave their loot off the soft
 // reserves.
@@ -62,7 +62,7 @@ func (k BossKill) details() int {
 	return n
 }
 
-// KillsFromSavedVariables decodes ChronicleCompanionForeverDB.loot.Kills.
+// KillsFromSavedVariables decodes ChainReactionCompanionDB.loot.Kills.
 // Records without a Uid or a raid are skipped.
 func KillsFromSavedVariables(src []byte) ([]BossKill, error) {
 	d, err := decodeSaved(src)

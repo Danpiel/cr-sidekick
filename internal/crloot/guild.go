@@ -10,7 +10,7 @@ import (
 // calendar events one guild upload takes.
 const MaxGuildEntriesPerRequest = 200
 
-// GuildData is ChronicleCompanionForeverDB.guild of one SavedVariables file.
+// GuildData is ChainReactionCompanionDB.guild of one SavedVariables file.
 type GuildData struct {
 	Roster   []RosterEvent
 	Bank     *BankSnapshot
@@ -117,7 +117,7 @@ func fingerprint(fields ...any) string {
 	return hex.EncodeToString(sum[:16])
 }
 
-// GuildFromSavedVariables decodes ChronicleCompanionForeverDB.guild. Entries
+// GuildFromSavedVariables decodes ChainReactionCompanionDB.guild. Entries
 // without a Uid are skipped.
 func GuildFromSavedVariables(src []byte) (GuildData, error) {
 	d, err := decodeSaved(src)
@@ -142,7 +142,7 @@ func decodeSaved(src []byte) (savedData, error) {
 	if err != nil {
 		return savedData{}, err
 	}
-	db, ok := globals[dbGlobal].(*Table)
+	db, ok := savedDB(globals)
 	if !ok {
 		return savedData{}, errNoDB
 	}

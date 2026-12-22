@@ -19,8 +19,22 @@ import (
 // addon writes (addon.SavedVariablesFiles).
 const SavedVariablesFile = addon.Folder + ".lua"
 
-// dbGlobal is the addon's SavedVariables global; it kept its name through the rename.
-const dbGlobal = "ChronicleCompanionForeverDB"
+// The addon's SavedVariables global, and its name before the addon's 1.20.0. The addon still saves under both while
+// the LootSync.lua it finds is of a Sidekick before 0.39.0, which knows only the old name; so where a file has both,
+// the old one is the one in use (and the one an old Sidekick changed).
+const (
+	dbGlobal    = "ChainReactionCompanionDB"
+	oldDBGlobal = "ChronicleCompanionForeverDB"
+)
+
+// savedDB is the addon's data in the globals of its SavedVariables file.
+func savedDB(globals map[string]any) (*Table, bool) {
+	if db, ok := globals[oldDBGlobal].(*Table); ok {
+		return db, true
+	}
+	db, ok := globals[dbGlobal].(*Table)
+	return db, ok
+}
 
 // Award is one loot award the addon recorded, as POST /api/loot/awards takes it.
 type Award struct {
@@ -51,11 +65,11 @@ func (a Award) Fingerprint() string {
 	return hex.EncodeToString(sum[:16])
 }
 
-// errNoDB means the file has no ChronicleCompanionForeverDB, which WoW never
+// errNoDB means the file has no ChainReactionCompanionDB, which WoW never
 // writes for this addon: the file is being written or is not the addon's.
 var errNoDB = errors.New(dbGlobal + " not found")
 
-// AwardsFromSavedVariables decodes ChronicleCompanionForeverDB.loot.Awards.
+// AwardsFromSavedVariables decodes ChainReactionCompanionDB.loot.Awards.
 // Every other key, collections included, is ignored. Awards without a Uid are
 // skipped.
 func AwardsFromSavedVariables(src []byte) ([]Award, error) {

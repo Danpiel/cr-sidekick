@@ -10,7 +10,12 @@ import (
 	"unicode/utf8"
 )
 
-const globalName = "ChronicleCompanionForeverDB"
+// The addon's data, and its name before the addon's 1.20.0. A file with both is in use under the old one (see
+// crloot's savedDB).
+const (
+	globalName    = "ChainReactionCompanionDB"
+	oldGlobalName = "ChronicleCompanionForeverDB"
+)
 
 type valueKind uint8
 
@@ -61,31 +66,44 @@ func locate(src []byte) (span Span, present bool, updated *big.Rat, err error) {
 		return Span{}, false, nil, fmt.Errorf("restricted Lua is not valid UTF-8")
 	}
 	p := parser{src: src}
-	if err := p.skip(); err != nil {
-		return Span{}, false, nil, err
+	roots := map[string]value{}
+	for {
+		if err := p.skip(); err != nil {
+			return Span{}, false, nil, err
+		}
+		if p.pos == len(p.src) {
+			break
+		}
+		// The game writes one assignment for every global of the addon's .toc, nil for one without a value.
+		name, ok := p.identifier()
+		if !ok {
+			return Span{}, false, nil, p.errorf("expected an assignment")
+		}
+		if err := p.skip(); err != nil {
+			return Span{}, false, nil, err
+		}
+		if !p.take('=') {
+			return Span{}, false, nil, p.errorf("expected '='")
+		}
+		if _, ok := roots[name]; ok {
+			return Span{}, false, nil, p.errorf("duplicate assignment to %s", name)
+		}
+		context := -1
+		if name == globalName || name == oldGlobalName {
+			context = 0
+		}
+		v, err := p.parseValue(context)
+		if err != nil {
+			return Span{}, false, nil, err
+		}
+		roots[name] = v
 	}
-	name, ok := p.identifier()
-	if !ok || name != globalName {
-		return Span{}, false, nil, p.errorf("expected assignment to %s", globalName)
-	}
-	if err := p.skip(); err != nil {
-		return Span{}, false, nil, err
-	}
-	if !p.take('=') {
-		return Span{}, false, nil, p.errorf("expected '='")
-	}
-	root, err := p.parseValue(0)
-	if err != nil {
-		return Span{}, false, nil, err
+	root := roots[oldGlobalName]
+	if root.kind != kindTable {
+		root = roots[globalName]
 	}
 	if root.kind != kindTable {
-		return Span{}, false, nil, p.errorf("%s must be a table", globalName)
-	}
-	if err := p.skip(); err != nil {
-		return Span{}, false, nil, err
-	}
-	if p.pos != len(p.src) {
-		return Span{}, false, nil, p.errorf("unexpected expression or second statement")
+		return Span{}, false, nil, p.errorf("no table %s", globalName)
 	}
 	if root.collections == nil || root.collections.kind == kindNil || root.collections.kind == kindFalse {
 		return Span{}, false, nil, nil

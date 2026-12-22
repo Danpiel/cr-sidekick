@@ -25,6 +25,13 @@ const LootSyncFile = "LootSync.lua"
 
 const shaPrefix = "-- sha256:"
 
+// The global of LootSync.lua. The last line gives the data its old name too, for the addon before 1.20.0. The addon
+// takes lootSyncGlobal as the sign that this Sidekick knows ChainReactionCompanionDB (savedDB).
+const (
+	lootSyncGlobal = "ChainReactionLootSync"
+	lootSyncAlias  = "ChronicleLootSync = " + lootSyncGlobal + " -- for the addon before 1.20.0\n"
+)
+
 // SyncResponse is the answer of GET /api/loot/sync.
 type SyncResponse struct {
 	Version   int64   `json:"version"`
@@ -242,7 +249,7 @@ func sha256Hex(b []byte) string {
 
 // LootSyncSHA256 is the hex SHA-256 of the canonical JSON of what a
 // LootSync.lua holds:
-// {"raids":[…],"events":[…],"features":{…},"uploaded":{…},"crafts":{…},"orders":[…]}
+// {"raids":[…],"events":[…],"features":{…},"uploaded":{…},"crafts":{…},"orders":[…],"global":"ChainReactionLootSync"}
 // compact, in the contracts' field order, object keys of items sorted, absent
 // lists as [] and {}, and no HTML escaping. raids, events and up are those
 // written, so empty or 0 for a switched-off feature.
@@ -254,7 +261,8 @@ func LootSyncSHA256(raids []Raid, events []Event, f Features, up Uploaded, craft
 		Uploaded Uploaded     `json:"uploaded"`
 		Crafts   Crafts       `json:"crafts"`
 		Orders   []CraftOrder `json:"orders"`
-	}{normalizedRaids(raids), normalizedEvents(events), f, up, normalizedCrafts(crafts), normalizedOrders(orders)}))
+		Global   string       `json:"global"` // so a file with the old global alone is written anew
+	}{normalizedRaids(raids), normalizedEvents(events), f, up, normalizedCrafts(crafts), normalizedOrders(orders), lootSyncGlobal}))
 }
 
 // partSHA256 hashes one list of the file, to tell which part changed.
@@ -284,7 +292,7 @@ func RenderLootSync(server string, sync *SyncResponse, f Features, up Uploaded) 
 	var b strings.Builder
 	b.WriteString("-- CR Sidekick: Chain Reaction loot from " + commentText(server) + ". Do not edit: Sidekick rewrites it.\n")
 	b.WriteString(shaPrefix + sum + "\n")
-	b.WriteString("ChronicleLootSync = {\n")
+	b.WriteString(lootSyncGlobal + " = {\n")
 	fmt.Fprintf(&b, "\tversion = %d,\n", sync.Version)
 	fmt.Fprintf(&b, "\tsite = %s,\n", luaString(sync.Site))
 	fmt.Fprintf(&b, "\tguild = %s,\n", luaString(sync.Guild))
@@ -315,7 +323,7 @@ func RenderLootSync(server string, sync *SyncResponse, f Features, up Uploaded) 
 	}
 	writeCrafts(&b, crafts)
 	writeOrders(&b, orders)
-	b.WriteString("}\n")
+	b.WriteString("}\n" + lootSyncAlias)
 	return []byte(b.String()), sum
 }
 

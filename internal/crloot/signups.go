@@ -14,7 +14,7 @@ const MaxSignupsPerRequest = 50
 // awards' uids and the raid edits.
 const signupKeyPrefix = "signup:"
 
-// GameSignup is a raid signup taken in game (ChronicleCompanionForeverDB.loot.Signups),
+// GameSignup is a raid signup taken in game (ChainReactionCompanionDB.loot.Signups),
 // as POST /api/loot/signups takes it: a member's own, handed over to an
 // officer's addon, or the officer's.
 type GameSignup struct {
@@ -53,7 +53,7 @@ func (s GameSignup) Fingerprint() string {
 	return fingerprint(s.UID, s.Raid, s.Name, s.Status, s.Spec, s.Reserves, s.At, s.Changed, s.By)
 }
 
-// SignupsFromSavedVariables decodes ChronicleCompanionForeverDB.loot.Signups.
+// SignupsFromSavedVariables decodes ChainReactionCompanionDB.loot.Signups.
 // Records without a Uid, a raid or a name are skipped.
 func SignupsFromSavedVariables(src []byte) ([]GameSignup, error) {
 	d, err := decodeSaved(src)

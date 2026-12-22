@@ -5,8 +5,8 @@
 // The addon was ChronicleCompanionForever until it was renamed ChainReactionCompanion. Sidekick takes release zips
 // under either name and installs a zip under its own folder name, as the game wants the folder and its .toc to share
 // a name. An install moves the folder under the other name to the backups too, so the game never loads both, and
-// MigrateSavedVariables copies the old SavedVariables file to the new name. The SavedVariables global,
-// ChronicleCompanionForeverDB, kept its name.
+// MigrateSavedVariables copies the old SavedVariables file to the new name. The data in the
+// file moves to its present name, ChainReactionCompanionDB, by the addon itself.
 package addon
 
 import (

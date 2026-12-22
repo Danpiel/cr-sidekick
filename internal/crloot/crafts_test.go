@@ -57,9 +57,9 @@ func TestRenderCraftsAndOrdersEmpty(t *testing.T) {
 	require.Nil(t, old.Orders)
 	require.Nil(t, old.Crafts.Recipes)
 
-	globals, err := DecodeSavedVariables(got)
+	globals, err := DecodeSavedVariables(withoutAlias(t, got))
 	require.NoError(t, err)
-	root := globals["ChronicleLootSync"].(*Table)
+	root := globals[lootSyncGlobal].(*Table)
 	crafts := root.Get("crafts").(*Table)
 	for _, key := range []string{"professions", "crafters", "recipes"} {
 		require.Equal(t, 0, crafts.Get(key).(*Table).Len(), key)
@@ -91,9 +91,9 @@ func TestRenderCraftsAndOrders(t *testing.T) {
 	require.Equal(t, sum, fileSHA(got))
 	require.NotContains(t, text, "\r")
 
-	globals, err := DecodeSavedVariables(got)
+	globals, err := DecodeSavedVariables(withoutAlias(t, got))
 	require.NoError(t, err)
-	root := globals["ChronicleLootSync"].(*Table)
+	root := globals[lootSyncGlobal].(*Table)
 	// Every key of crafts and orders is an identifier that is no Lua keyword.
 	var walk func(v any)
 	walk = func(v any) {
