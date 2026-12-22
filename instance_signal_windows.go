@@ -11,14 +11,24 @@ import (
 // The events another Sidekick process signals to the running one. Like the instance mutex they belong to the
 // interactive session.
 const (
-	instanceShow = `Local\ChronicleSidekickShow` // open the window
-	instanceQuit = `Local\ChronicleSidekickQuit` // quit, for the setup to replace the executable
+	instanceShow = `Local\CRSidekickShow` // open the window
+	instanceQuit = `Local\CRSidekickQuit` // quit, for the setup to replace the executable
 )
+
+// oldInstanceEvents are the names a running 0.38 listens to.
+var oldInstanceEvents = map[string]string{
+	instanceShow: `Local\ChronicleSidekickShow`,
+	instanceQuit: `Local\ChronicleSidekickQuit`,
+}
 
 var allowSetForegroundWindow = windows.NewLazySystemDLL("user32.dll").NewProc("AllowSetForegroundWindow")
 
 // signalInstance signals the running Sidekick; false when it does not listen (a version before 0.38).
 func signalInstance(event string) bool {
+	return signalEvent(event) || signalEvent(oldInstanceEvents[event])
+}
+
+func signalEvent(event string) bool {
 	name, err := windows.UTF16PtrFromString(event)
 	if err != nil {
 		return false

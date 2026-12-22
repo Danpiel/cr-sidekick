@@ -25,6 +25,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Danpiel/cr-sidekick/internal/legacy"
 )
 
 const (
@@ -41,7 +43,7 @@ const (
 	// DefaultAPIBase is GitHub's API.
 	DefaultAPIBase = "https://api.github.com"
 	// BackupFolder, in Interface/, holds the replaced versions.
-	BackupFolder = "ChronicleSidekick-Backup"
+	BackupFolder = legacy.BackupDir
 	// KeepBackups is how many replaced versions are kept.
 	KeepBackups = 3
 	// MaxZipSize caps the download.
@@ -66,7 +68,7 @@ var (
 	ErrTooLarge = errors.New("addon: the download is too large")
 )
 
-const userAgent = "ChronicleSidekick"
+const userAgent = "CRSidekick"
 
 // Release is a published addon version.
 type Release struct {
@@ -406,7 +408,7 @@ func Install(ctx context.Context, c *http.Client, installDir string, rel Release
 
 // Install puts p in installDir's Interface/AddOns, as Interface/AddOns/<p.Folder>. The zip is unpacked into a
 // temporary folder inside Interface/; the installed addon, under either name, is moved to
-// Interface/ChronicleSidekick-Backup/<folder>-<version>-<unix>, and the new folder is renamed into place. At most
+// Interface/CRSidekick-Backup/<folder>-<version>-<unix>, and the new folder is renamed into place. At most
 // KeepBackups backups are kept. A development copy under either name is refused with ErrDevFolder.
 func (p *Package) Install(installDir string) error {
 	if err := checkNotDev(installDir); err != nil {
@@ -417,7 +419,7 @@ func (p *Package) Install(installDir string) error {
 	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 		return err
 	}
-	tmp, err := os.MkdirTemp(iface, ".ChronicleSidekick-install-")
+	tmp, err := os.MkdirTemp(iface, ".CRSidekick-install-")
 	if err != nil {
 		return err
 	}

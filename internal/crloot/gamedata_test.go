@@ -345,7 +345,7 @@ func TestSyncGameData(t *testing.T) {
 	require.Equal(t, "gzip", req.header.Get("Content-Encoding"))
 	require.Equal(t, "application/json", req.header.Get("Content-Type"))
 	require.Equal(t, "Bearer crs_test", req.header.Get("Authorization"))
-	require.Contains(t, req.header.Get("User-Agent"), "ChronicleSidekick/0.40.0 (")
+	require.Contains(t, req.header.Get("User-Agent"), "CRSidekick/0.40.0 (")
 	require.Contains(t, req.header.Get("User-Agent"), ") ChainReactionCompanion/1.15.0")
 	require.Equal(t, 1.0, req.body["format"])
 	require.Equal(t, gameAccount(install, "ACCOUNT1"), req.body["account"])

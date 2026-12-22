@@ -83,13 +83,13 @@ func TestConnectDeviceFlow(t *testing.T) {
 	require.Equal(t, "ABCD-EFGH", whileOpen.Code)
 	require.Equal(t, "Code ABCD-EFGH: confirm it in the browser…", whileOpen.Label())
 	require.Len(t, site.deviceForms, 1)
-	require.Equal(t, "chronicle-sidekick", site.deviceForms[0].Get("client_id"))
+	require.Equal(t, "cr-sidekick", site.deviceForms[0].Get("client_id"))
 	require.Equal(t, "Gaming PC", site.deviceForms[0].Get("name"))
 	require.Len(t, site.tokenForms, 2)
 	for _, form := range site.tokenForms {
 		require.Equal(t, "urn:ietf:params:oauth:grant-type:device_code", form.Get("grant_type"))
 		require.Equal(t, "dev-code", form.Get("device_code"))
-		require.Equal(t, "chronicle-sidekick", form.Get("client_id"))
+		require.Equal(t, "cr-sidekick", form.Get("client_id"))
 	}
 
 	var saved Credentials

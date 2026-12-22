@@ -16,7 +16,7 @@ func TestUserAgent(t *testing.T) {
 	installs := []string{empty}
 	s := New(Config{Version: "0.34.0", Installs: func() []string { return installs }})
 	system := " (" + runtime.GOOS + "; " + runtime.GOARCH + ")"
-	if got, want := s.userAgent(), "ChronicleSidekick/0.34.0"+system+" ChainReactionCompanion/"; got != want {
+	if got, want := s.userAgent(), "CRSidekick/0.34.0"+system+" ChainReactionCompanion/"; got != want {
 		t.Errorf("no addon: %q, want %q", got, want)
 	}
 
@@ -29,16 +29,16 @@ func TestUserAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 	installs = []string{empty, game}
-	if got, want := s.userAgent(), "ChronicleSidekick/0.34.0"+system+" ChainReactionCompanion/1.13.0"; got != want {
+	if got, want := s.userAgent(), "CRSidekick/0.34.0"+system+" ChainReactionCompanion/1.13.0"; got != want {
 		t.Errorf("the addon: %q, want %q", got, want)
 	}
 	if err := os.Mkdir(filepath.Join(dir, ".git"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := s.userAgent(), "ChronicleSidekick/0.34.0"+system+" ChainReactionCompanion/1.13.0 (dev)"; got != want {
+	if got, want := s.userAgent(), "CRSidekick/0.34.0"+system+" ChainReactionCompanion/1.13.0 (dev)"; got != want {
 		t.Errorf("a git checkout: %q, want %q", got, want)
 	}
-	if got, want := New(Config{}).userAgent(), "ChronicleSidekick"+system+" ChainReactionCompanion/"; got != want {
+	if got, want := New(Config{}).userAgent(), "CRSidekick"+system+" ChainReactionCompanion/"; got != want {
 		t.Errorf("a development build: %q, want %q", got, want)
 	}
 }

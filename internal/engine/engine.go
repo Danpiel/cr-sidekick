@@ -21,6 +21,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Danpiel/cr-sidekick/internal/foreverscouting"
+	"github.com/Danpiel/cr-sidekick/internal/legacy"
 	"github.com/Danpiel/cr-sidekick/internal/sidekick"
 	"github.com/Danpiel/cr-sidekick/internal/store"
 	"github.com/Danpiel/cr-sidekick/internal/upload"
@@ -832,7 +833,7 @@ func (e *Engine) prepareSnapshot(ctx context.Context, j *job) error {
 	group.Pending = true
 	group.DeleteAfter = time.Time{}
 
-	dir := filepath.Join(j.install.Dir, "ChronicleSidekick", group.ID)
+	dir := filepath.Join(j.install.Dir, legacy.ArchiveDir, group.ID)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return fmt.Errorf("create archive directory: %w", err)
 	}
@@ -968,7 +969,7 @@ func (e *Engine) drainCollections(batch []job) {
 				e.cfg.Logger.Warn("syncing collections combat archive", "err", err)
 			}
 		}
-		if err := syncArchiveDir(filepath.Join(root, "ChronicleSidekick")); err != nil {
+		if err := syncArchiveDir(filepath.Join(root, legacy.ArchiveDir)); err != nil {
 			failed[root] = true
 		}
 		if err := syncArchiveDir(root); err != nil {
@@ -980,7 +981,7 @@ func (e *Engine) drainCollections(batch []job) {
 		warnings, err := foreverscouting.Drain(root, func(envelope foreverscouting.Envelope) error {
 			paths := map[int]string{}
 			for _, i := range indices {
-				dir := filepath.Join(root, "ChronicleSidekick", batch[i].groupID, uuid.NewString())
+				dir := filepath.Join(root, legacy.ArchiveDir, batch[i].groupID, uuid.NewString())
 				if err := os.MkdirAll(dir, 0o700); err != nil {
 					return err
 				}
@@ -1481,7 +1482,7 @@ func (e *Engine) cleanupArchives(now time.Time) {
 			}
 			if len(group.Files) == 0 && !now.Before(windowEnd) {
 				delete(s.ArchiveGroups, id)
-				_ = os.Remove(filepath.Join(group.InstallDirectory, "ChronicleSidekick", group.ID))
+				_ = os.Remove(filepath.Join(group.InstallDirectory, legacy.ArchiveDir, group.ID))
 			} else {
 				s.ArchiveGroups[id] = group
 			}

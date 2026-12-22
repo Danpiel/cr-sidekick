@@ -125,7 +125,7 @@ func TestCollectionsAppendKeepsPriorArtifactImmutable(t *testing.T) {
 func TestCollectionsManualRPCArchiveCapturesWithoutPrepareSnapshot(t *testing.T) {
 	t.Parallel()
 	e, root, source, _ := collectionsEngine(t)
-	dir := filepath.Join(root, "ChronicleSidekick", "manual")
+	dir := filepath.Join(root, "CRSidekick", "manual")
 	require.NoError(t, os.MkdirAll(dir, 0700))
 	combat := filepath.Join(dir, "manual_CombatLog.txt")
 	require.NoError(t, os.WriteFile(combat, []byte("combat"), 0600))

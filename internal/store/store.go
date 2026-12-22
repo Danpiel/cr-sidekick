@@ -18,7 +18,6 @@ import (
 	"github.com/Danpiel/cr-sidekick/internal/tenant"
 )
 
-const keyringService = "chronicle-sidekick"
 const keyringUser = "default"
 
 // State is everything the uploader remembers between runs.
@@ -101,6 +100,9 @@ type State struct {
 	// AddonAutoUpdateOff stops Sidekick from updating the guild addon by
 	// itself; the Update button still works.
 	AddonAutoUpdateOff bool `json:"addon_auto_update_off,omitempty"`
+	// SetupVersion is the version whose setup Sidekick last ran to leave the old
+	// executable name (renamesetup.go); one that failed is not run again.
+	SetupVersion string `json:"setup_version,omitempty"`
 	// AppAutoUpdateOff stops Sidekick from installing a newer version of
 	// itself and restarting; the Update button still works.
 	AppAutoUpdateOff bool `json:"app_auto_update_off,omitempty"`
@@ -230,15 +232,6 @@ type Store struct {
 	st   State
 }
 
-// Dir is the directory holding the uploader's files.
-func Dir() (string, error) {
-	cfg, err := os.UserConfigDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(cfg, "chronicle-sidekick"), nil
-}
-
 // Open loads the state file at path, or starts empty.
 func Open(path string) (*Store, error) {
 	s := &Store{path: path}
@@ -364,7 +357,7 @@ func (s *Store) Update(fn func(*State)) error {
 // LoadToken reads OAuth credentials from the OS keychain. Raw bearer tokens
 // from older development builds are accepted as non-expiring access tokens.
 func LoadToken() (*oauth2.Token, error) {
-	encoded, err := keyring.Get(keyringService, keyringUser)
+	encoded, err := secret(keyringUser)
 	if errors.Is(err, keyring.ErrNotFound) {
 		return nil, nil
 	}
@@ -380,7 +373,7 @@ func SaveToken(token *oauth2.Token) error {
 	if err != nil {
 		return err
 	}
-	return keyring.Set(keyringService, keyringUser, encoded)
+	return setSecret(keyringUser, encoded)
 }
 
 // SaveAccessToken stores a non-expiring bearer token for local development.
@@ -414,11 +407,7 @@ func decodeToken(encoded string) (*oauth2.Token, error) {
 
 // DeleteToken removes the OAuth credentials from the OS keychain.
 func DeleteToken() error {
-	err := keyring.Delete(keyringService, keyringUser)
-	if errors.Is(err, keyring.ErrNotFound) {
-		return nil
-	}
-	return err
+	return deleteSecret(keyringUser)
 }
 
 // crLootKeyringUser is the keychain entry of the Chain Reaction loot sign-in,
@@ -427,7 +416,7 @@ const crLootKeyringUser = "cr-loot"
 
 // LoadCRLootCredentials reads the loot sign-in, or "" when there is none.
 func LoadCRLootCredentials() (string, error) {
-	value, err := keyring.Get(keyringService, crLootKeyringUser)
+	value, err := secret(crLootKeyringUser)
 	if errors.Is(err, keyring.ErrNotFound) {
 		return "", nil
 	}
@@ -436,16 +425,12 @@ func LoadCRLootCredentials() (string, error) {
 
 // SaveCRLootCredentials stores the loot sign-in.
 func SaveCRLootCredentials(value string) error {
-	return keyring.Set(keyringService, crLootKeyringUser, value)
+	return setSecret(crLootKeyringUser, value)
 }
 
 // DeleteCRLootCredentials removes the loot sign-in.
 func DeleteCRLootCredentials() error {
-	err := keyring.Delete(keyringService, crLootKeyringUser)
-	if errors.Is(err, keyring.ErrNotFound) {
-		return nil
-	}
-	return err
+	return deleteSecret(crLootKeyringUser)
 }
 
 // ForeverLogsGuild is a guild the Forever Logs account belongs to.
@@ -459,7 +444,7 @@ const foreverLogsKeyringUser = "foreverlogs"
 
 // LoadForeverLogsCredentials reads the Forever Logs sign-in, or "" when there is none.
 func LoadForeverLogsCredentials() (string, error) {
-	value, err := keyring.Get(keyringService, foreverLogsKeyringUser)
+	value, err := secret(foreverLogsKeyringUser)
 	if errors.Is(err, keyring.ErrNotFound) {
 		return "", nil
 	}
@@ -468,14 +453,10 @@ func LoadForeverLogsCredentials() (string, error) {
 
 // SaveForeverLogsCredentials stores the Forever Logs sign-in.
 func SaveForeverLogsCredentials(value string) error {
-	return keyring.Set(keyringService, foreverLogsKeyringUser, value)
+	return setSecret(foreverLogsKeyringUser, value)
 }
 
 // DeleteForeverLogsCredentials removes the Forever Logs sign-in.
 func DeleteForeverLogsCredentials() error {
-	err := keyring.Delete(keyringService, foreverLogsKeyringUser)
-	if errors.Is(err, keyring.ErrNotFound) {
-		return nil
-	}
-	return err
+	return deleteSecret(foreverLogsKeyringUser)
 }

@@ -314,7 +314,7 @@ func TestAddonProcessingPublishesParsedInstances(t *testing.T) {
 func TestAddonUploadWaitsForAuthenticationWithoutDroppingJob(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
-	archive := filepath.Join(root, "ChronicleSidekick", "group", "log_CombatLog.txt")
+	archive := filepath.Join(root, "CRSidekick", "group", "log_CombatLog.txt")
 	require.NoError(t, os.MkdirAll(filepath.Dir(archive), 0o700))
 	require.NoError(t, os.WriteFile(archive, []byte("log\n"), 0o600))
 	st, err := store.Open(filepath.Join(t.TempDir(), "state.json"))

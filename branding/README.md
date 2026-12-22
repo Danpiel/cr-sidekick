@@ -1,6 +1,6 @@
-# Chronicle Sidekick branding
+# CR Sidekick branding
 
-Canonical branding assets for Chronicle Sidekick.
+Canonical branding assets for CR Sidekick.
 
 - `GuildIcon.png`: the Chain Reaction guild icon (cr.danpiel.net), 512 px; the fork's application and tray icons
   are generated from it.

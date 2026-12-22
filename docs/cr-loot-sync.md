@@ -76,7 +76,7 @@ upload, and writes `features` with `roster`, `bank` and `calendar` false so the 
 guild's data. The site answers those uploads 403 `not_officer`, and a token of someone who left the guild 403
 `not_member` everywhere (Sidekick 0.37.0 and newer; older ones stop at `"officer": false`).
 
-`POST /api/sidekick/device` form `client_id=chronicle-sidekick`, optional `name` (the computer's name) →
+`POST /api/sidekick/device` form `client_id=cr-sidekick`, optional `name` (the computer's name) →
 
 ```json
 {"device_code": "…", "user_code": "ABCD-EFGH", "verification_uri": "https://cr.danpiel.net/sidekick",
@@ -99,7 +99,7 @@ With `Authorization: Bearer <token>`:
 A revoked or unknown token answers `401`; a token whose owner is no longer an officer answers `403` on the
 loot endpoints.
 
-Every call carries the `User-Agent` `ChronicleSidekick/<version> (<os>; <arch>) ChainReactionCompanion/<version>`:
+Every call carries the `User-Agent` `CRSidekick/<version> (<os>; <arch>) ChainReactionCompanion/<version>`:
 Sidekick's version (none for a development build), and the addon's `## Version` in the first Forever install that has
 it, with the comment `(dev)` for a development copy (a link or a git checkout) and no version when no install has the
 addon. The site keeps the last one per token for its owners' overview of who runs what (`/tools`); before 0.34.0

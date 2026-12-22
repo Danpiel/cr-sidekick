@@ -5,10 +5,14 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"regexp"
 	"runtime"
 
 	selfupdate "github.com/creativeprojects/go-selfupdate"
+
+	"github.com/Danpiel/cr-sidekick/internal/legacy"
 )
 
 // repository is Danpiel/cr-sidekick (Danpiel/chronicle-sidekick before 0.25.0; GitHub redirects the old name, which
@@ -28,6 +32,18 @@ type Installer struct {
 // NewInstaller creates an installer that requires both a SHA-256 entry in
 // checksums.txt and a valid project-owned ECDSA signature on checksums.txt.
 func NewInstaller() (*Installer, error) {
+	executable, err := selfupdate.ExecutablePath()
+	if err != nil {
+		return nil, fmt.Errorf("locate Sidekick executable: %w", err)
+	}
+	updater, err := newUpdater(portableAssetFilter(runtime.GOOS, runtime.GOARCH, executable))
+	if err != nil {
+		return nil, err
+	}
+	return &Installer{updater: updater}, nil
+}
+
+func newUpdater(filter string) (*selfupdate.Updater, error) {
 	source, err := selfupdate.NewGitHubSource(selfupdate.GitHubConfig{})
 	if err != nil {
 		return nil, fmt.Errorf("create GitHub update source: %w", err)
@@ -35,27 +51,67 @@ func NewInstaller() (*Installer, error) {
 	updater, err := selfupdate.NewUpdater(selfupdate.Config{
 		Source:        source,
 		Validator:     newValidator(updateSigningCertificate),
-		Filters:       []string{portableAssetFilter(runtime.GOOS, runtime.GOARCH)},
+		Filters:       []string{filter},
 		UniversalArch: "all",
 	})
 	if err != nil {
 		return nil, fmt.Errorf("create updater: %w", err)
 	}
-	return &Installer{updater: updater}, nil
+	return updater, nil
 }
 
 // portableAssetFilter uniquely selects the executable/archive intended for
 // in-place updates. Release pages also contain first-install artifacts such as
 // Windows setup executables and macOS disk images, which must never replace the
 // running executable directly.
-func portableAssetFilter(goos, goarch string) string {
+//
+// A release has every portable asset twice: as CR-Sidekick-*, and as Chronicle-Sidekick-* for the updater of versions
+// before 0.39.0. An archive holds the program under its own name and the updater looks for the name of the running
+// one, so a Linux copy still called chronicle-sidekick takes the old archive.
+func portableAssetFilter(goos, goarch, executable string) string {
 	extension := `\.tar\.gz`
 	if goos == "windows" {
 		extension = `\.exe`
 	}
-	// The old name on purpose: every version updates itself from Chronicle-Sidekick-* assets (see build.yml).
-	name := "chronicle-sidekick-" + goos + "-" + goarch
+	product := legacy.Executable
+	if goos != "windows" && filepath.Base(executable) == legacy.OldExecutable {
+		product = legacy.OldExecutable
+	}
+	name := product + "-" + goos + "-" + goarch
 	return `(?i)(?:^|/)` + regexp.QuoteMeta(name) + extension + `$`
+}
+
+func setupAssetFilter(goarch string) string {
+	return `(?i)(?:^|/)` + regexp.QuoteMeta("CR-Sidekick-Setup-windows-"+goarch) + `\.exe$`
+}
+
+// DownloadSetup downloads the Windows setup of version, authenticated like an update, into the new folder dir and
+// returns its path.
+func DownloadSetup(ctx context.Context, version, dir string) (string, error) {
+	updater, err := newUpdater(setupAssetFilter(runtime.GOARCH))
+	if err != nil {
+		return "", err
+	}
+	release, found, err := updater.DetectVersion(ctx, selfupdate.ParseSlug(repository), "v"+version)
+	if err != nil {
+		return "", fmt.Errorf("find the setup of %s: %w", version, err)
+	}
+	if !found {
+		return "", fmt.Errorf("release %s has no setup for this computer", version)
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	// The updater replaces a file; give it one.
+	path := filepath.Join(dir, "CR-Sidekick-Setup.exe")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		return "", err
+	}
+	if err := updater.UpdateTo(ctx, release, path); err != nil {
+		_ = os.RemoveAll(dir)
+		return "", fmt.Errorf("download the setup of %s: %w", version, err)
+	}
+	return path, nil
 }
 
 func newValidator(certificate []byte) selfupdate.Validator {

@@ -6,8 +6,14 @@ import (
 	"strings"
 )
 
-// Name identifies the uploader in every OS's login-item list.
-const Name = "com.chronicle.uploader"
+const (
+	// Name identifies Sidekick in Windows' login-item list, unixName in the others.
+	Name     = "CR Sidekick"
+	unixName = "cr-sidekick"
+	// oldName and oldUnixName are the names until 0.39.0. An entry under them counts as Sidekick's; Set replaces it.
+	oldName     = "com.chronicle.uploader"
+	oldUnixName = "chronicle-sidekick"
+)
 
 const backgroundArg = "--background"
 
@@ -27,7 +33,7 @@ func plist(exe string) string {
   <true/>
 </dict>
 </plist>
-`, Name, xmlEscape(exe), backgroundArg)
+`, unixName, xmlEscape(exe), backgroundArg)
 }
 
 func desktopEntry(exe string) string {
@@ -36,7 +42,7 @@ func desktopEntry(exe string) string {
 	return fmt.Sprintf(`[Desktop Entry]
 Type=Application
 Name=CR Sidekick
-Comment=Uploads your WoW combat logs to Chronicle
+Comment=WoW combat logs, raid loot and the guild addon
 Exec=%s %s
 X-GNOME-Autostart-enabled=true
 `, quoted, backgroundArg)

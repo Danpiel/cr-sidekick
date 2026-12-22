@@ -2,6 +2,7 @@ package wcl
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -86,7 +87,7 @@ func (fx *fixture) step(d time.Duration) Status {
 
 // archived makes the engine's archived snapshot of a log and returns it with the log's own path.
 func (fx *fixture) archived(name string) (snapshot, source string) {
-	dir := filepath.Join(fx.install, "ChronicleSidekick", "group-1")
+	dir := filepath.Join(fx.install, "CRSidekick", "group-1")
 	require.NoError(fx.t, os.MkdirAll(dir, 0o700))
 	snapshot = filepath.Join(dir, "combat.txt")
 	require.NoError(fx.t, os.WriteFile(snapshot, []byte("12/17/2026 20:00:00.000  COMBAT_LOG_VERSION\n"), 0o600))
@@ -302,4 +303,22 @@ func TestSwitchingLiveOffClosesTheReport(t *testing.T) {
 	fx.step(closeGrace + time.Second)
 	assert.Equal(t, []bool{false, true}, fx.app.stops, "an Archon that does not close is ended")
 	assert.Equal(t, Done, fx.step(time.Second).State)
+}
+
+// The copies queued by a version before 0.39.0 are in the archive folder's old name.
+func TestTheQueueFollowsTheArchiveFolder(t *testing.T) {
+	install, state := t.TempDir(), filepath.Join(t.TempDir(), "wcl.json")
+	old := filepath.Join(install, "ChronicleSidekick", "warcraftlogs", "k1", "WoWCombatLog.txt")
+	require.NoError(t, os.MkdirAll(filepath.Dir(old), 0o700))
+	require.NoError(t, os.WriteFile(old, []byte("log"), 0o600))
+	raw, err := json.Marshal(saved{Queue: []Item{{Key: "k1", Path: old, Size: 3}}})
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(state, raw, 0o600))
+
+	m := New(Config{StatePath: state})
+	now := filepath.Join(install, "CRSidekick", "warcraftlogs", "k1", "WoWCombatLog.txt")
+	require.Equal(t, now, m.st.Queue[0].Path)
+	require.FileExists(t, now)
+	require.NoDirExists(t, filepath.Join(install, "ChronicleSidekick"))
+	require.Equal(t, now, New(Config{StatePath: state}).st.Queue[0].Path, "saved")
 }

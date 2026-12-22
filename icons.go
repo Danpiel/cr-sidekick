@@ -53,7 +53,7 @@ var (
 	iconCache = map[iconKey][]byte{}
 )
 
-// trayIcon returns the Chronicle logo with a bright state dot, in the
+// trayIcon returns the guild icon with a bright state dot, in the
 // platform's icon format.
 func trayIcon(s engine.State) []byte {
 	dark := menuBarDark()

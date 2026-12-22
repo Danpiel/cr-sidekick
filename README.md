@@ -22,9 +22,8 @@
 > restarts (it looks at launch and every 4 hours, and waits for an upload under way to finish); **Install updates
 > automatically** on the **Game & app** page turns that off, leaving the Update button.
 >
-> What kept the old name on purpose: the executable `chronicle-sidekick.exe`, the portable release assets
-> `Chronicle-Sidekick-*` (older versions update themselves by those names), the settings folder
-> `%APPDATA%\chronicle-sidekick`, the keychain entries and the Run value, so an update keeps every sign-in and setting.
+> Until 0.39.0 its files kept the old name. 0.39.0 moves them by itself (see [The old name](#the-old-name)): no
+> setting or sign-in is lost.
 
 Sidekick runs on macOS, Windows, and Linux. It starts at login by default and automatically uploads supported combat logs after WoW exits. Everything is set in its settings window (a click on the tray icon opens it; the tray menu keeps only the essentials): **Combat logs** shows the upload status, whether the newest log was picked up, and the switch for automatic uploads; **Guild sync** is the bridge to the guild site; **Game & app** holds the WoW folders, start at login, updates and the interface language (English, or Russian). Each folder's `realmlist.wtf` routes its logs to the correct Chronicle site, using one Chronicle sign-in across all supported communities.
 
@@ -144,7 +143,7 @@ Each kind has its own switch on the **Guild sync** page (raid edits and signups 
 and the transfer on this computer. The guild master and officers connect from the same page; this sign-in is
 separate from Chronicle's. The page also installs or updates the addon in each Forever folder with one click,
 from the newest [release](https://github.com/Danpiel/ChainReactionCompanion/releases/latest), keeping the
-replaced version in `Interface/ChronicleSidekick-Backup`. Sidekick looks for a new release at launch and every
+replaced version in `Interface/CRSidekick-Backup`. Sidekick looks for a new release at launch and every
 hour and, unless **Update automatically** is off, updates an installed addon by itself as soon as it finds one:
 right away while the game is closed. While the game runs, it installs right away only when a `/reload` loads the
 new version whole: the same `.toc` file list and load directives, and no file the installed version lacks, as the
@@ -160,14 +159,37 @@ file formats.
 
 ## When something goes wrong
 
-- **Diagnostic logs → Open folder** on the **Game & app** page opens `%APPDATA%\chronicle-sidekick`: `uploader.log` is
+- **Diagnostic logs → Open folder** on the **Game & app** page opens `%APPDATA%\cr-sidekick`: `uploader.log` is
   what Sidekick did, `crash.log` holds a crash, and `freeze.log` what every part was waiting for when Sidekick stopped
   answering for more than 30 seconds.
-- Starting Sidekick again while it runs opens the running one's window. `chronicle-sidekick.exe -quit` asks it to quit
+- Starting Sidekick again while it runs opens the running one's window. `cr-sidekick.exe -quit` asks it to quit
   and waits until it has; the Windows setup and the uninstaller do the same before they touch the program.
 - A fresh install looks for WoW in the background (the registry, Battle.net, the usual folders of local drives); until
   it is done the window says so and nothing waits for it. **First steps** on the Combat logs page lists what is left to
   set up, and goes away when all of it is done or with **Hide**.
+
+## The old name
+
+What a version before 0.39.0 left under the name Chronicle Sidekick moves at the first start of a newer one:
+
+| What | Before | Now |
+| --- | --- | --- |
+| Settings and logs | `%APPDATA%\chronicle-sidekick` (`~/.config/…`) | `%APPDATA%\cr-sidekick` |
+| Sign-ins in the system keychain | `chronicle-sidekick` | `cr-sidekick` |
+| Start at login | `com.chronicle.uploader`, `chronicle-sidekick.desktop` | `CR Sidekick`, `cr-sidekick.desktop` |
+| Logs waiting for an upload, in the WoW folder | `ChronicleSidekick` | `CRSidekick` |
+| Addon backups, in the WoW folder | `Interface/ChronicleSidekick-Backup` | `Interface/CRSidekick-Backup` |
+| The installed program (Windows) | `chronicle-sidekick.exe` | `cr-sidekick.exe` |
+
+- A folder that cannot be moved, because a program holds a file in it, stays in use as it is; the next start tries again.
+- The installed program is renamed by the setup of the same version: once nothing is under way and the window is closed,
+  Sidekick downloads it from the release (signed like every update), runs it silently and starts again under the new
+  name. The setup renews the shortcuts, the entry in Apps and the uninstaller, and removes the old registry keys.
+- A portable copy keeps the file name its user gave it.
+- Releases carry every portable asset under both names, `CR-Sidekick-*` and `Chronicle-Sidekick-*`: versions before
+  0.39.0 update themselves by the old one.
+- What still says Chronicle means the log site [chronicleclassic.com](https://chronicleclassic.com), its protocols and
+  its addons, or the guild addon's own saved data (`ChronicleCompanionForeverDB`).
 
 ## Development
 

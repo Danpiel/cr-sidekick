@@ -4,7 +4,8 @@ name: Sidekick Build
 # ships Windows and Linux builds only: a macOS app would need its own Sparkle keys and appcast. A v* tag publishes
 # a GitHub release whose checksums.txt is signed with the project's update key (secret UPDATE_SIGNING_KEY,
 # matching internal/update/update-signing-cert.pem); the in-app updater installs only releases signed with it.
-# The portable assets keep the Chronicle-Sidekick-* names: the updater of versions before 0.25.0 looks for them.
+# The portable assets are published twice, as CR-Sidekick-* and as Chronicle-Sidekick-*: the updater of versions before
+# 0.39.0 looks for the old names, and in the Linux archive for a program called chronicle-sidekick.
 
 on:
   pull_request:
@@ -83,10 +84,13 @@ jobs:
           if [ "$GOOS" = windows ]; then
             # windowsgui: no console window behind the tray icon. The rsrc_windows_*.syso icons link in by themselves.
             go build -trimpath -ldflags "-s -w -H=windowsgui -X main.version=$VERSION" \
-              -o "dist/Chronicle-Sidekick-windows-$GOARCH.exe" .
+              -o "dist/CR-Sidekick-windows-$GOARCH.exe" .
+            cp "dist/CR-Sidekick-windows-$GOARCH.exe" "dist/Chronicle-Sidekick-windows-$GOARCH.exe"
           else
             mkdir -p bin
-            go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o bin/chronicle-sidekick .
+            go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o bin/cr-sidekick .
+            cp bin/cr-sidekick bin/chronicle-sidekick
+            tar -C bin -czf "dist/CR-Sidekick-linux-$GOARCH.tar.gz" cr-sidekick
             tar -C bin -czf "dist/Chronicle-Sidekick-linux-$GOARCH.tar.gz" chronicle-sidekick
           fi
       - uses: actions/upload-artifact@v7
@@ -131,7 +135,7 @@ jobs:
             makensis -INPUTCHARSET UTF8 \
               -DVERSION="$VERSION" \
               -DARCH="$arch" \
-              -DSOURCE="$PWD/dist/Chronicle-Sidekick-windows-${arch}.exe" \
+              -DSOURCE="$PWD/dist/CR-Sidekick-windows-${arch}.exe" \
               -DICON="$PWD/packaging/AppIcon.ico" \
               -DOUTPUT="$PWD/dist/CR-Sidekick-Setup-windows-${arch}.exe" \
               packaging/windows-installer.nsi
@@ -140,11 +144,15 @@ jobs:
         run: |
           cd dist
           assets=(
+            CR-Sidekick-windows-amd64.exe
             Chronicle-Sidekick-windows-amd64.exe
+            CR-Sidekick-windows-arm64.exe
             Chronicle-Sidekick-windows-arm64.exe
             CR-Sidekick-Setup-windows-amd64.exe
             CR-Sidekick-Setup-windows-arm64.exe
+            CR-Sidekick-linux-amd64.tar.gz
             Chronicle-Sidekick-linux-amd64.tar.gz
+            CR-Sidekick-linux-arm64.tar.gz
             Chronicle-Sidekick-linux-arm64.tar.gz
           )
           sha256sum "${assets[@]}" > checksums.txt
@@ -161,11 +169,15 @@ jobs:
           name: cr-sidekick
           retention-days: 14
           path: |
+            dist/CR-Sidekick-windows-amd64.exe
             dist/Chronicle-Sidekick-windows-amd64.exe
+            dist/CR-Sidekick-windows-arm64.exe
             dist/Chronicle-Sidekick-windows-arm64.exe
             dist/CR-Sidekick-Setup-windows-amd64.exe
             dist/CR-Sidekick-Setup-windows-arm64.exe
+            dist/CR-Sidekick-linux-amd64.tar.gz
             dist/Chronicle-Sidekick-linux-amd64.tar.gz
+            dist/CR-Sidekick-linux-arm64.tar.gz
             dist/Chronicle-Sidekick-linux-arm64.tar.gz
             dist/checksums.txt
             dist/checksums.txt.sig
@@ -175,11 +187,15 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           assets=(
+            dist/CR-Sidekick-windows-amd64.exe
             dist/Chronicle-Sidekick-windows-amd64.exe
+            dist/CR-Sidekick-windows-arm64.exe
             dist/Chronicle-Sidekick-windows-arm64.exe
             dist/CR-Sidekick-Setup-windows-amd64.exe
             dist/CR-Sidekick-Setup-windows-arm64.exe
+            dist/CR-Sidekick-linux-amd64.tar.gz
             dist/Chronicle-Sidekick-linux-amd64.tar.gz
+            dist/CR-Sidekick-linux-arm64.tar.gz
             dist/Chronicle-Sidekick-linux-arm64.tar.gz
             dist/checksums.txt
             dist/checksums.txt.sig

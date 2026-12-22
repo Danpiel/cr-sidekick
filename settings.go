@@ -246,7 +246,7 @@ func (a *app) SetStartAtLogin(on bool) {
 	}
 	if err != nil {
 		a.logger.Error("start at login", "err", err)
-		a.notify("Chronicle", "Couldn't change the start-at-login setting.")
+		a.notify("CR Sidekick", "Couldn't change the start-at-login setting.")
 	}
 	a.refreshUI()
 	go a.reportStatusOnce(a.ctx)
@@ -274,13 +274,9 @@ func (a *app) SetAutoUpdate(on bool) {
 }
 
 func (a *app) OpenDiagnostics() {
-	dir, err := store.Dir()
-	if err == nil {
-		err = openDirectory(dir)
-	}
-	if err != nil {
+	if err := openDirectory(a.dataDir); err != nil {
 		a.logger.Error("open log folder", "err", err)
-		a.notify("Chronicle", "Couldn't open the Sidekick log folder.")
+		a.notify("CR Sidekick", "Couldn't open the Sidekick log folder.")
 	}
 }
 

@@ -17,6 +17,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/Danpiel/cr-sidekick/internal/legacy"
 	"github.com/Danpiel/cr-sidekick/internal/sidekick"
 	"github.com/Danpiel/cr-sidekick/internal/store"
 	"github.com/Danpiel/cr-sidekick/internal/upload"
@@ -116,7 +117,7 @@ func (e *Engine) scanRPCRequests(ctx context.Context, now time.Time, installs []
 			request, exists := e.cfg.Store.Get().AddonRequests[key]
 			if !exists {
 				groupID := uuid.NewString()
-				dir := filepath.Join(install.Dir, "ChronicleSidekick", groupID)
+				dir := filepath.Join(install.Dir, legacy.ArchiveDir, groupID)
 				archivePath := archiveCombatPath(dir, in.created)
 				request = store.AddonRequest{
 					ID: in.id, Method: in.method, InstallDirectory: install.Dir, ArchiveBasename: in.archive,

@@ -7,7 +7,7 @@ import (
 )
 
 func TestASecondStartReachesTheRunningSidekick(t *testing.T) {
-	if signalInstance(instanceShow) {
+	if signalEvent(instanceShow) {
 		t.Skip("a Sidekick runs in this session")
 	}
 	ctx, cancel := context.WithCancel(t.Context())
@@ -17,7 +17,7 @@ func TestASecondStartReachesTheRunningSidekick(t *testing.T) {
 		close(ended)
 	}()
 	deadline := time.Now().Add(5 * time.Second)
-	for !signalInstance(instanceShow) {
+	for !signalEvent(instanceShow) {
 		if time.Now().After(deadline) {
 			t.Fatal("nobody listens")
 		}
@@ -34,7 +34,7 @@ func TestASecondStartReachesTheRunningSidekick(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("still listening after the end")
 	}
-	if signalInstance(instanceShow) {
+	if signalEvent(instanceShow) {
 		t.Error("the event outlives its listener")
 	}
 	if len(quit) > 0 {

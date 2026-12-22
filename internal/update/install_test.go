@@ -45,13 +45,13 @@ func TestValidatorRequiresSignedChecksums(t *testing.T) {
 
 	asset := []byte("release artifact")
 	assetHash := sha256.Sum256(asset)
-	checksums := []byte(fmt.Sprintf("%x  Chronicle-Sidekick-linux-amd64.tar.gz\n", assetHash))
+	checksums := []byte(fmt.Sprintf("%x  CR-Sidekick-linux-amd64.tar.gz\n", assetHash))
 	checksumHash := sha256.Sum256(checksums)
 	signature, err := ecdsa.SignASN1(rand.Reader, privateKey, checksumHash[:])
 	require.NoError(t, err)
 
-	require.Equal(t, "checksums.txt", validator.GetValidationAssetName("Chronicle-Sidekick-linux-amd64.tar.gz"))
-	require.NoError(t, validator.Validate("Chronicle-Sidekick-linux-amd64.tar.gz", asset, checksums))
+	require.Equal(t, "checksums.txt", validator.GetValidationAssetName("CR-Sidekick-linux-amd64.tar.gz"))
+	require.NoError(t, validator.Validate("CR-Sidekick-linux-amd64.tar.gz", asset, checksums))
 	require.Equal(t, "checksums.txt.sig", validator.GetValidationAssetName("checksums.txt"))
 	require.NoError(t, validator.Validate("checksums.txt", checksums, signature))
 	tamperedChecksums := append([]byte(nil), checksums...)
@@ -74,25 +74,30 @@ func TestShouldInstall(t *testing.T) {
 func TestPortableAssetFilterExcludesInstallers(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		goos, goarch string
-		match        []string
-		reject       []string
+		goos, goarch, exe string
+		match             []string
+		reject            []string
 	}{
 		{
-			goos: "windows", goarch: "amd64",
-			match:  []string{"Chronicle-Sidekick-windows-amd64.exe", "https://example/releases/Chronicle-Sidekick-windows-amd64.exe"},
-			reject: []string{"Chronicle-Sidekick-Setup-windows-amd64.exe", "Chronicle-Sidekick-windows-arm64.exe"},
+			goos: "windows", goarch: "amd64", exe: "chronicle-sidekick.exe",
+			match:  []string{"CR-Sidekick-windows-amd64.exe", "https://example/releases/CR-Sidekick-windows-amd64.exe"},
+			reject: []string{"CR-Sidekick-Setup-windows-amd64.exe", "Chronicle-Sidekick-windows-amd64.exe", "CR-Sidekick-windows-arm64.exe"},
 		},
 		{
-			goos: "linux", goarch: "arm64",
+			goos: "linux", goarch: "arm64", exe: "/home/me/bin/chronicle-sidekick",
 			match:  []string{"Chronicle-Sidekick-linux-arm64.tar.gz"},
-			reject: []string{"Chronicle-Sidekick-linux-arm64.zip", "Chronicle-Sidekick-linux-amd64.tar.gz"},
+			reject: []string{"CR-Sidekick-linux-arm64.tar.gz"},
+		},
+		{
+			goos: "linux", goarch: "arm64", exe: "/home/me/bin/cr-sidekick",
+			match:  []string{"CR-Sidekick-linux-arm64.tar.gz"},
+			reject: []string{"Chronicle-Sidekick-linux-arm64.tar.gz", "CR-Sidekick-linux-arm64.zip", "CR-Sidekick-linux-amd64.tar.gz"},
 		},
 	}
 	for _, test := range tests {
 		test := test
-		t.Run(test.goos+"/"+test.goarch, func(t *testing.T) {
-			re := regexp.MustCompile(portableAssetFilter(test.goos, test.goarch))
+		t.Run(test.goos+"/"+test.goarch+"/"+test.exe, func(t *testing.T) {
+			re := regexp.MustCompile(portableAssetFilter(test.goos, test.goarch, test.exe))
 			for _, name := range test.match {
 				require.Truef(t, re.MatchString(name), "expected %q to match", name)
 			}
@@ -100,6 +105,15 @@ func TestPortableAssetFilterExcludesInstallers(t *testing.T) {
 				require.Falsef(t, re.MatchString(name), "expected %q not to match", name)
 			}
 		})
+	}
+}
+
+func TestSetupAssetFilter(t *testing.T) {
+	t.Parallel()
+	re := regexp.MustCompile(setupAssetFilter("amd64"))
+	require.True(t, re.MatchString("CR-Sidekick-Setup-windows-amd64.exe"))
+	for _, name := range []string{"CR-Sidekick-windows-amd64.exe", "CR-Sidekick-Setup-windows-arm64.exe", "Chronicle-Sidekick-windows-amd64.exe"} {
+		require.False(t, re.MatchString(name), name)
 	}
 }
 

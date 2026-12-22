@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/Danpiel/cr-sidekick/internal/archon"
+	"github.com/Danpiel/cr-sidekick/internal/legacy"
 )
 
 // Name is the site's name in messages.
@@ -202,11 +203,31 @@ func New(cfg Config) *Manager {
 		if err := json.Unmarshal(b, &m.st); err != nil {
 			cfg.Logger.Warn("read warcraft logs state", "err", err)
 		}
+		m.moveQueue()
 	}
 	if m.st.Done == nil {
 		m.st.Done = map[string]Report{}
 	}
 	return m
+}
+
+// moveQueue moves the queued copies out of the archive folder's name from before 0.39.0.
+func (m *Manager) moveQueue() {
+	moved := false
+	for i := range m.st.Queue {
+		it := &m.st.Queue[i]
+		if install, ok := legacy.ArchiveInstall(it.Path); ok {
+			if err := legacy.MoveArchives(install); err != nil {
+				m.cfg.Logger.Warn("move the archived logs to the new folder", "install", install, "err", err)
+			}
+		}
+		if path := legacy.ArchivePath(it.Path); path != it.Path {
+			it.Path, moved = path, true
+		}
+	}
+	if moved {
+		m.save()
+	}
 }
 
 // Run works until ctx ends.

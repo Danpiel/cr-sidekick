@@ -1,5 +1,5 @@
-// Command uploader is a tray app that uploads WoW Forever combat logs to
-// Chronicle when the user requests an upload.
+// Command cr-sidekick is the tray app of the guild Chain Reaction: it uploads WoW Forever combat logs and carries raid
+// loot and guild data between the guild site and the addon.
 package main
 
 import (
@@ -102,6 +102,13 @@ func run() error {
 		return err
 	}
 	defer func() { _ = lock.Close() }()
+	// The settings of a version before 0.39.0 are under its old name. The preview leaves them where they are.
+	var moveErr error
+	if !*stateDebug {
+		if dir, moveErr = store.MigrateDir(); dir == "" {
+			return moveErr
+		}
+	}
 	statePath := filepath.Join(dir, "state.json")
 	_, stateErr := os.Stat(statePath)
 	newState := errors.Is(stateErr, os.ErrNotExist)
@@ -127,8 +134,15 @@ func run() error {
 	} else {
 		logger = slog.New(slog.NewTextHandler(os.Stderr, nil))
 	}
+	var archiveInstalls []string
 	if !*stateDebug {
 		setupCrashLog(dir, logger)
+		if moveErr != nil {
+			logger.Warn("move the settings folder to its new name; the next start tries again", "in_use", dir, "err", moveErr)
+		}
+		if archiveInstalls, err = st.MoveArchives(); err != nil {
+			logger.Warn("move the archived logs to the new folder; the next start tries again", "err", err)
+		}
 		if err := ensureStartAtLoginDefault(st, newState, os.Executable, autostart.Set); err != nil {
 			logger.Warn("enable start at login by default", "err", err)
 		}
@@ -171,6 +185,8 @@ func run() error {
 		dirty:     make(chan struct{}, 1),
 		addonBusy: map[string]bool{},
 		addonErr:  map[string]string{},
+
+		archiveInstalls: archiveInstalls,
 	}
 	a.flogs = newForeverLogsSession()
 	a.lang.Store(languageOf(st.Get().Language))

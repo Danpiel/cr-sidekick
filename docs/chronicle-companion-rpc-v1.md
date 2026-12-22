@@ -173,7 +173,7 @@ Do not recreate the archive during retry.
 After durable acceptance, Sidekick moves the archive to:
 
 ```text
-<WoW>/ChronicleSidekick/<archive-group-id>/<timestamp>_CombatLog.txt
+<WoW>/CRSidekick/<archive-group-id>/<timestamp>_CombatLog.txt
 ```
 
 The managed copy then uses Sidekick's normal upload ledger, duplicate checks,

@@ -103,7 +103,7 @@ func (c *Client) httpClient(timeout time.Duration) *http.Client {
 // naming the site itself, as its Uploader does.
 func (c *Client) headers(h http.Header) {
 	h.Set("Origin", c.base())
-	h.Set("X-Client", "chronicle-sidekick")
+	h.Set("X-Client", "cr-sidekick")
 	version := c.Version
 	if version == "" {
 		version = "unknown"

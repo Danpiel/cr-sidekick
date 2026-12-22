@@ -313,12 +313,12 @@ func (s *Service) api(creds *Credentials) *api {
 
 // userAgent names Sidekick to the site with its version and system, and the addon of the first Forever install that
 // has it, so the site's owners see that the updates reach everyone (the site's /tools):
-// "ChronicleSidekick/0.34.0 (windows; amd64) ChainReactionCompanion/1.13.0". A development copy of the addon (a link
+// "CRSidekick/0.34.0 (windows; amd64) ChainReactionCompanion/1.13.0". A development copy of the addon (a link
 // or a git checkout) has the comment "(dev)"; the addon's product has no version when no install has the addon, or
 // its toc none. A development build of Sidekick names itself without a version. Read anew for every pass: an update of
 // the addon shows on the site within a minute.
 func (s *Service) userAgent() string {
-	ua := "ChronicleSidekick"
+	ua := "CRSidekick"
 	if s.cfg.Version != "" {
 		ua += "/" + s.cfg.Version
 	}

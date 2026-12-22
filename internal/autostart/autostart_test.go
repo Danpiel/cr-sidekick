@@ -9,8 +9,8 @@ import (
 
 func TestEntries(t *testing.T) {
 	t.Parallel()
-	p := plist(`/Applications/Chronicle & Co/uploader`)
-	require.Contains(t, p, "<string>/Applications/Chronicle &amp; Co/uploader</string>")
+	p := plist(`/Applications/Raid & Co/uploader`)
+	require.Contains(t, p, "<string>/Applications/Raid &amp; Co/uploader</string>")
 	require.Contains(t, p, "<key>RunAtLoad</key>")
 	require.Contains(t, p, "<string>--background</string>")
 

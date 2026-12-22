@@ -387,7 +387,7 @@ func (a *app) addonState(installDir string) ui.Addon {
 }
 
 // InstallAddon installs or updates the guild addon in a WoW Forever folder, keeping the replaced version as a
-// backup in Interface/ChronicleSidekick-Backup.
+// backup in Interface/CRSidekick-Backup.
 func (a *app) InstallAddon(installDir string) { _ = a.installAddon(installDir, nil, false) }
 
 // installAddon installs pkg in a WoW Forever folder; a nil pkg is the newest release, fetched when not known yet.

@@ -10,7 +10,7 @@ import (
 )
 
 // ClientID is Sidekick's OAuth client id on the guild site.
-const ClientID = "chronicle-sidekick"
+const ClientID = "cr-sidekick"
 
 // Outcome is how a device authorization ended.
 type Outcome int

@@ -229,7 +229,7 @@ func TestEngineUploadsOnlySelectedInstall(t *testing.T) {
 	h.e.StepFor(context.Background(), time.Now(), []string{secondDir})
 	require.Eventually(t, func() bool { return !h.e.Busy() }, 5*time.Second, time.Millisecond)
 	require.Len(t, h.uploadPaths, 1)
-	require.True(t, pathWithinTest(h.uploadPaths[0], filepath.Join(secondDir, "ChronicleSidekick")))
+	require.True(t, pathWithinTest(h.uploadPaths[0], filepath.Join(secondDir, "CRSidekick")))
 	require.Equal(t, []string{"https://second.example"}, h.destinations)
 }
 
@@ -305,7 +305,7 @@ func TestEngineAutoUploadsConfiguredInstallOnGameExit(t *testing.T) {
 	require.Empty(t, h.uploadPaths)
 	h.step(t, t0.Add(time.Minute+30*time.Second), false)
 	require.Len(t, h.uploadPaths, 1)
-	require.True(t, pathWithinTest(h.uploadPaths[0], filepath.Join(secondDir, "ChronicleSidekick")))
+	require.True(t, pathWithinTest(h.uploadPaths[0], filepath.Join(secondDir, "CRSidekick")))
 	require.NoFileExists(t, secondLog)
 	require.Equal(t, []string{"https://second.example"}, h.destinations)
 }
@@ -836,7 +836,7 @@ func TestEngineRecoversPendingArchiveAfterRestart(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	wowDir := filepath.Join(root, "wow")
-	archiveDir := filepath.Join(wowDir, "ChronicleSidekick", "group-1")
+	archiveDir := filepath.Join(wowDir, "CRSidekick", "group-1")
 	require.NoError(t, os.MkdirAll(archiveDir, 0o755))
 	combatPath := filepath.Join(archiveDir, "Jan_01_26_12_00_CombatLog.txt")
 	scoutingPath := filepath.Join(archiveDir, "sidekick-events-v1.json")

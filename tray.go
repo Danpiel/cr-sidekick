@@ -51,6 +51,8 @@ type app struct {
 	installation   installationInfo
 	background     bool
 	stateDebug     bool
+	// archiveInstalls are the WoW folders whose archive the start has moved to its new name (leaveOldNames).
+	archiveInstalls []string
 	// finder looks for WoW on this computer while the folder list is automatic.
 	finder wowFinder
 
@@ -236,6 +238,7 @@ func (a *app) onReady(ctx context.Context) {
 	go a.refreshLoop(ctx)
 	go a.engine.Run(ctx)
 	go a.startup(ctx)
+	go a.leaveOldNames(ctx)
 	go a.checkUpdate(ctx)
 	go a.reportStatus(ctx)
 	go a.checkAddon(ctx)
@@ -511,14 +514,11 @@ func (a *app) autoInstallUpdate() {
 	if a.stateDebug {
 		return
 	}
-	a.addonMu.Lock()
-	busy := len(a.addonBusy) > 0
-	a.addonMu.Unlock()
-	busy = busy || (a.loot != nil && a.loot.Status().State == crloot.StatePairing)
+	busy := a.guildBusy()
 	off := a.store.Get().AppAutoUpdateOff
 	a.mu.Lock()
 	latest := a.updateVersion
-	busy = busy || a.updating || a.pairing || a.flogsPairing || a.launching || engineBusy(a.status.State)
+	busy = busy || a.occupied()
 	decision := decideAutoUpdate(version, latest, off, nativeUpdaterAvailable(), busy)
 	a.updateDeferred = decision == autoUpdateWait
 	a.mu.Unlock()
@@ -527,6 +527,19 @@ func (a *app) autoInstallUpdate() {
 	}
 	a.logger.Info("installing the Sidekick update by itself", "from", version, "to", latest)
 	a.installUpdate(a.ctx, false, true)
+}
+
+// guildBusy reports whether an addon install or the guild site's sign-in is under way.
+func (a *app) guildBusy() bool {
+	a.addonMu.Lock()
+	busy := len(a.addonBusy) > 0
+	a.addonMu.Unlock()
+	return busy || (a.loot != nil && a.loot.Status().State == crloot.StatePairing)
+}
+
+// occupied reports whether something else is under way that a restart would cut short. The caller holds a.mu.
+func (a *app) occupied() bool {
+	return a.updating || a.pairing || a.flogsPairing || a.launching || engineBusy(a.status.State)
 }
 
 // installUpdate installs the newest signed release and restarts into it. auto marks an update Sidekick started by

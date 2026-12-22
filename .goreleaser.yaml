@@ -1,22 +1,22 @@
-# Builds Chronicle Sidekick for macOS, Windows and Linux. Run on a macOS
+# Builds CR Sidekick for macOS, Windows and Linux. Run on a macOS
 # runner: the darwin tray needs cgo, while windows/linux are pure Go and
 # cross-compile. Releases are cut by pushing a tag like v0.1.0. Unsigned in v1.
 version: 2
-project_name: chronicle-sidekick
+project_name: cr-sidekick
 
 # GoReleaser only builds and packages (--skip=publish); the workflow publishes
 # the generated assets to the matching GitHub release.
 builds:
   - id: darwin
     main: .
-    binary: chronicle-sidekick
+    binary: cr-sidekick
     goos: [darwin]
     goarch: [arm64, amd64]
     env: [CGO_ENABLED=1]
     ldflags: ["-s -w -X main.version={{ .Version }}"]
   - id: windows
     main: .
-    binary: chronicle-sidekick
+    binary: cr-sidekick
     goos: [windows]
     goarch: [amd64, arm64]
     env: [CGO_ENABLED=0]
@@ -24,7 +24,7 @@ builds:
     ldflags: ["-s -w -H=windowsgui -X main.version={{ .Version }}"]
   - id: linux
     main: .
-    binary: chronicle-sidekick
+    binary: cr-sidekick
     goos: [linux]
     goarch: [amd64, arm64]
     env: [CGO_ENABLED=0]
@@ -33,20 +33,20 @@ builds:
 universal_binaries:
   - ids: [darwin]
     replace: true
-    name_template: chronicle-sidekick
+    name_template: cr-sidekick
     hooks:
       post:
-        - cmd: scripts/macos-app.sh "{{ .Path }}" "{{ .Version }}" "dist/Chronicle-Sidekick-macos.zip"
+        - cmd: scripts/macos-app.sh "{{ .Path }}" "{{ .Version }}" "dist/CR-Sidekick-macos.zip"
 
 archives:
   - id: windows
     ids: [windows]
     formats: [binary]
-    name_template: Chronicle-Sidekick-{{ .Os }}-{{ .Arch }}
+    name_template: CR-Sidekick-{{ .Os }}-{{ .Arch }}
   - id: linux
     ids: [linux]
     formats: [tar.gz]
-    name_template: Chronicle-Sidekick-{{ .Os }}-{{ .Arch }}
+    name_template: CR-Sidekick-{{ .Os }}-{{ .Arch }}
     files: [none*]
 
 # checksums.txt is written by the workflow after every asset exists: the macOS
