@@ -340,7 +340,8 @@ Bearer, officer. JSON body, at most 50 kills:
 
 ```json
 {"kills": [{"uid": "k:42:664", "raid": 42, "instance": 409, "zone": "Огненные Недра", "encounter": 664,
-  "name": "Магмадар", "at": 1764870900, "by": "Данпиэль", "index": 2, "count": 10, "resets": 1765335600}]}
+  "name": "Магмадар", "at": 1764870900, "by": "Данпиэль", "index": 2, "count": 10, "resets": 1765335600,
+  "group": "Данпиэль Вечнорастущий:DRUID;Тошка:MAGE"}]}
 ```
 
 → `200 {"results": [{"uid": "k:42:664", "status": "added" | "updated" | "unchanged" | "rejected", "raid": 42,
@@ -355,6 +356,10 @@ Bearer, officer. JSON body, at most 50 kills:
   the boss's place in the lockout, the number of bosses the lockout has, and when it resets (Unix seconds). Each is
   left out while the addon does not know it (a site takes a `0` the same way); the addon fills them in on the same
   record later, and Sidekick then sends the kill again with them.
+- `group` is who was there when the boss died (addon 1.22.0, Sidekick 0.40.0 and newer; left out otherwise): the
+  members of the officer's group online and near, or in the instance by the raid's list, as `Name Surname:CLASS`
+  joined by `;` (the surname when the client tells it, the class token or nothing). The site shows from it who was in
+  the raid beside who signed up, and counts the attendance by it; a kill sent without a `group` takes none away.
 - `status` of a result: `added` (a kill new to the site), `updated` (the site had the kill and changed it, the
   details filled in for one), `unchanged` (the site had it so already, from this officer or another), `rejected`
   with the reason in `error` (an unknown raid, for one). All four are final for that version of the kill: Sidekick

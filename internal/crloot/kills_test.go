@@ -33,6 +33,9 @@ func writeSavedKills(t *testing.T, path string, kills ...BossKill) {
 		if k.Resets != 0 {
 			fmt.Fprintf(&b, "[\"Resets\"] = %d,\n", k.Resets)
 		}
+		if k.Group != "" {
+			fmt.Fprintf(&b, "[\"Group\"] = %s,\n", luaString(k.Group))
+		}
 		fmt.Fprintf(&b, "}, -- [%d]\n", i+1)
 	}
 	b.WriteString("},\n},\n}\n")
@@ -145,6 +148,7 @@ func TestKills(t *testing.T) {
 	before := modTime()
 	filled := magmadar
 	filled.Index, filled.Count, filled.Resets = 2, 10, 1765335600
+	filled.Group = "Данпиэль Вечнорастущий:DRUID;Тошка:MAGE"
 	writeSavedKills(t, path, filled, gehennas)
 	h.site.set(func(f *fakeSite) {
 		verdict := f.killVerdict
@@ -158,6 +162,7 @@ func TestKills(t *testing.T) {
 	require.Equal(t, map[string]any{"kills": []any{map[string]any{
 		"uid": "k:42:664", "raid": float64(42), "instance": float64(409), "zone": "Огненные Недра", "encounter": float64(664),
 		"name": "Магмадар", "at": float64(1764870900), "by": "Данпиэль", "index": float64(2), "count": float64(10), "resets": float64(1765335600),
+		"group": "Данпиэль Вечнорастущий:DRUID;Тошка:MAGE",
 	}}}, h.site.killRaw[1])
 	require.Contains(t, readSync(), fmt.Sprintf("orders = 0, kills = %d },", before), "not yet")
 	require.Equal(t, before, h.st.Get().CRLootUploaded["kills"])
@@ -440,4 +445,15 @@ print("ok")
 	off, offSum := RenderLootSync("https://cr.danpiel.net", sync, Features{Roster: true}, Uploaded{Kills: 5})
 	require.Contains(t, string(off), "signups = 0, orders = 0, kills = 0 },")
 	require.Equal(t, offSum, LootSyncSHA256(nil, nil, Features{Roster: true}, Uploaded{}, Crafts{}, nil))
+}
+
+// A kill without a group keeps the fingerprint of the versions before groups:
+// the ledger's old answers stay good, and no old kill goes up again.
+func TestKillFingerprintWithoutGroup(t *testing.T) {
+	t.Parallel()
+	k := mcKill(664, "Магмадар", 1764870900)
+	require.Equal(t, fingerprint(k.UID, k.Raid, k.Instance, k.Zone, k.Encounter, k.Name, k.At, k.By, k.Index, k.Count, k.Resets), k.Fingerprint())
+	with := k
+	with.Group = "Тошка:MAGE"
+	require.NotEqual(t, k.Fingerprint(), with.Fingerprint())
 }
