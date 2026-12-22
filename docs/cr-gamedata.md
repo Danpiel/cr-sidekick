@@ -120,13 +120,15 @@ record; a further one adds to the count of the nearest.
 `reactions[side][reaction]` (`UnitReaction(unit, "player")` by the player's side, counted), `deaths`,
 `positions` (where the player stood when it was looted, else when it died), `rep[race][factionId][change]`
 (kills that paid that reputation, counted only when nothing else paid within the same two seconds;
-race is `UnitRace("player")`'s second value), `first`, `last`.
+race is `UnitRace("player")`'s second value), `displays[displayId]` (the CreatureDisplayInfo ID of the
+look the game showed for it, up to three spawns a session, counted; from 1.21.0), `first`, `last`.
 
 ### encounters (EG Link's `encounters`)
 
 `encounters[encounterId]` from `ENCOUNTER_START` and `ENCOUNTER_END`: `name`, `map` (the 8th value of
 `GetInstanceInfo()`), `pulls`, `kills`, `difficulties[difficultyId]` (pulls), `bosses` (the creature IDs
-of `boss1`–`boss5` during the fight, a list without repeats), `positions` (where the pull began),
+of `boss1`–`boss5` during the fight, a list without repeats), `displays[displayId]` (the looks of boss
+frames whose creature the game keeps secret, once a pull; from 1.21.0), `positions` (where the pull began),
 `first`, `last`.
 
 ### npcs (EG Link's `npcs`)
