@@ -72,7 +72,7 @@ ChainReactionCompanionGameData = {
 	buckets = {
 		{
 			build = "1.60.1.71542", interface = 16001, locale = "ruRU", realm = "Thunderstrike",
-			region = 3, portal = "eu", project = 14, first = 1797400000, last = 1797460000,
+			region = 3, portal = "eu", project = 14, first = 1797400000, last = 1797460000, axes = 1,
 			loot = { ... }, creatures = { ... }, encounters = { ... }, npcs = { ... },
 			vendors = { ... }, trainers = { ... }, turn_ins = { ... }, recipes = { ... }, items = { ... },
 		},
@@ -89,7 +89,9 @@ names, no GUIDs, no guild; a turn-in says only the character's level, race and s
 
 Integer keys are numbers in Lua (`items = { [2589] = {...} }`) and become strings in JSON. Positions are
 `{ instance, uiMap, mapX, mapY, worldX, worldY, n }` as EG Link has them: `mapX`, `mapY` 0–1 on `uiMap`
-(4 decimals), `worldX`, `worldY` yards on `instance` (1 decimal; `UnitPosition`, which gives y first),
+(4 decimals), `worldX` (north), `worldY` (west) yards on `instance` (1 decimal; `UnitPosition` gives them in this
+order; a bucket without `axes = 1`, from an addon up to 1.21.0, has the two the other way round, and the addon and the
+site turn it once),
 each part left out when the game won't give it (inside instances `uiMap` often). At most 20 positions a
 record; a further one adds to the count of the nearest.
 
@@ -199,7 +201,7 @@ once it is cached).
   "account": "3f2a…",
   "install": { "product": "wowf", "version": "1.60.1.71542" },
   "addon": "1.15.0",
-  "bucket": { "build": "1.60.1.71542", "first": 1797400000, "interface": 16001, "last": 1797460000,
+  "bucket": { "axes": 1, "build": "1.60.1.71542", "first": 1797400000, "interface": 16001, "last": 1797460000,
               "locale": "ruRU", "portal": "eu", "project": 14, "realm": "Thunderstrike", "region": 3 },
   "datasets": { "loot": { … }, "creatures": { … }, "…": { … } }
 }
