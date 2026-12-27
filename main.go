@@ -199,6 +199,11 @@ func run() error {
 	if !*stateDebug {
 		a.win = ui.NewWindow("CR Sidekick", a.uiState, a)
 		a.win.OnError = a.windowFailed
+		a.win.OnOpen = func(open bool) {
+			if err := priorityForWindow(open); err != nil {
+				logger.Warn("could not change process priority", "window open", open, "err", err)
+			}
+		}
 		// What the window shows until the first State is built.
 		a.snap = ui.State{Lang: a.language(), Version: version, Searching: true, SetupHidden: true, Guild: ui.Guild{Server: hostOf(lootBaseURL)}}
 	}

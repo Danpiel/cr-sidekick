@@ -12,6 +12,8 @@ const PageKeep Page = -1
 type Window struct {
 	// OnError is never called in this build.
 	OnError func(error)
+	// OnOpen is never called in this build.
+	OnOpen func(open bool)
 }
 
 // NewWindow returns a window that never opens.

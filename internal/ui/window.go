@@ -28,6 +28,9 @@ type Window struct {
 	// OnError is told why the window closed when it could not go on, e.g. without a working graphics driver. Set it
 	// before the first Show.
 	OnError func(error)
+	// OnOpen is told when the window opens and when it is closed. It is called under the window's lock: it must be
+	// quick and must not call the window. Set it before the first Show.
+	OnOpen func(open bool)
 
 	mu    sync.Mutex
 	win   *app.Window
@@ -69,6 +72,9 @@ func (w *Window) open(page Page) {
 		page = w.last
 	}
 	w.win, w.drawn, w.again, w.goTo = new(app.Window), false, false, nil
+	if w.OnOpen != nil {
+		w.OnOpen(true)
+	}
 	go w.loop(w.win, page)
 }
 
@@ -115,19 +121,7 @@ func (w *Window) loop(win *app.Window, page Page) {
 	for {
 		switch e := win.Event().(type) {
 		case app.DestroyEvent:
-			w.mu.Lock()
-			w.last = u.page
-			if w.win == win {
-				w.win = nil
-				if w.again && e.Err == nil {
-					page := PageKeep
-					if w.goTo != nil {
-						page = *w.goTo
-					}
-					w.open(page)
-				}
-			}
-			w.mu.Unlock()
+			w.closed(win, u.page, e.Err)
 			if e.Err != nil && w.OnError != nil {
 				w.OnError(e.Err)
 			}
@@ -145,6 +139,26 @@ func (w *Window) loop(win *app.Window, page Page) {
 		default:
 			platformEvent(e)
 		}
+	}
+}
+
+// closed notes that win, last on page, is gone, and opens a new window when Show was called while it was closing.
+func (w *Window) closed(win *app.Window, page Page, err error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.last = page
+	if w.win != win {
+		return
+	}
+	w.win = nil
+	if w.again && err == nil {
+		page := PageKeep
+		if w.goTo != nil {
+			page = *w.goTo
+		}
+		w.open(page)
+	} else if w.OnOpen != nil {
+		w.OnOpen(false)
 	}
 }
 
