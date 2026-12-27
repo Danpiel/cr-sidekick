@@ -206,11 +206,12 @@ func demoFresh(lang string, now time.Time) ui.State {
 	s.Folders[0].Log, s.Folders[0].Addon = nil, ui.Addon{}
 	s.ReportURL = ""
 	s.Chronicle.Connected, s.Chronicle.User, s.Chronicle.Guilds = false, "", nil
+	s.AutoUpload = false
 	s.Engine = ui.Engine{State: ui.EngineReconnect, Detail: "Not connected. Connect to Forever Logs to upload your logs."}
 	s.Sites = []ui.Site{
 		{
-			Key: "main", Name: "Forever Logs", Host: "foreverlogs.gg", On: true, State: ui.SiteSignIn,
-			Detail: i18n.T(lang, "site.signIn"), Mode: "live", Modes: s.Sites[0].Modes,
+			Key: "main", Name: "Forever Logs", Host: "foreverlogs.gg", State: ui.SiteOff,
+			Detail: i18n.T(lang, "site.off"),
 		},
 		{
 			Key: "warcraftlogs", Name: "Warcraft Logs", Host: "forever.warcraftlogs.com", Via: "Archon App",

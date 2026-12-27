@@ -127,7 +127,7 @@ func (a *app) buildState() ui.State {
 	s.StartAtLogin = autostart.Enabled()
 	s.SelfUpdate = !nativeUpdaterAvailable()
 	s.AutoUpdate = !st.AppAutoUpdateOff
-	s.AutoUpload = !st.AutoUploadOff
+	s.AutoUpload, s.UploadDeclined = st.AutoUploadOn, st.AutoUploadOff
 	s.LiveUpload = !st.LiveUploadOff
 	if s.Chronicle.Target == ui.TargetForeverLogs {
 		a.foreverLogsState(l, st, &s.Chronicle)
@@ -336,12 +336,43 @@ func (a *app) ChronicleSettings() {
 
 func (a *app) UploadNow() { a.engine.UploadNow() }
 
+// SetAutoUpload lets logs go up by themselves, live ones too, or stops it: only the user switches it on.
 func (a *app) SetAutoUpload(on bool) {
-	if err := a.store.Update(func(s *store.State) { s.AutoUploadOff = !on }); err != nil {
+	if err := a.store.Update(func(s *store.State) { s.AutoUploadOn, s.AutoUploadOff = on, !on }); err != nil {
 		a.logger.Error("save auto upload", "err", err)
 	}
 	a.logger.Info("automatic upload", "on", on)
+	if a.wcl != nil {
+		a.wcl.Wake()
+	}
 	a.refreshUI()
+}
+
+// signedInForLogs tells whether the site logs go to has a sign-in on this computer.
+func (a *app) signedInForLogs() (bool, error) {
+	if a.target() == ui.TargetForeverLogs {
+		_, ok, err := a.flogs.Account()
+		return ok, err
+	}
+	return a.cachedToken() != "", nil
+}
+
+// ensureAutoUploadOptIn brings a state from before 0.41.0, when automatic uploads were on unless switched off, to the
+// opt-in: they stay on for a user who had signed in to the log site and so has been uploading, and are off for
+// everybody else until they switch them on.
+func ensureAutoUploadOptIn(st *store.Store, newState bool, signedIn func() (bool, error)) error {
+	s := st.Get()
+	if s.AutoUploadOptIn {
+		return nil
+	}
+	on := false
+	if !newState && !s.AutoUploadOff {
+		var err error
+		if on, err = signedIn(); err != nil {
+			return err
+		}
+	}
+	return st.Update(func(s *store.State) { s.AutoUploadOn, s.AutoUploadOptIn = on, true })
 }
 
 func (a *app) AddFolder() { a.chooseFolder(a.ctx) }

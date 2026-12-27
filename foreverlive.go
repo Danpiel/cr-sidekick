@@ -41,8 +41,8 @@ func (a *app) newLive(layout tenant.Layout) *flive.Manager {
 	})
 }
 
-// liveInstalls are the WoW Forever clients whose logs go live: none while live upload is off, Chronicle is chosen,
-// or nobody is signed in to Forever Logs.
+// liveInstalls are the WoW Forever clients whose logs go live: none while automatic or live upload is off, Chronicle
+// is chosen, or nobody is signed in to Forever Logs.
 func (a *app) liveInstalls() []flive.Install {
 	st := a.store.Get()
 	if !liveUploadOn(st) || a.flogs == nil {
@@ -68,7 +68,7 @@ func (a *app) liveInstalls() []flive.Install {
 }
 
 func liveUploadOn(st store.State) bool {
-	return !st.LiveUploadOff && uploadTarget(st) == ui.TargetForeverLogs
+	return st.AutoUploadOn && !st.LiveUploadOff && uploadTarget(st) == ui.TargetForeverLogs
 }
 
 // liveReport names a live report as the upload at exit names its report, under the same guild.

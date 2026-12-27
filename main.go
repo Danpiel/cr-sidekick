@@ -189,6 +189,11 @@ func run() error {
 		archiveInstalls: archiveInstalls,
 	}
 	a.flogs = newForeverLogsSession()
+	if !*stateDebug {
+		if err := ensureAutoUploadOptIn(st, newState, a.signedInForLogs); err != nil {
+			logger.Warn("carry the automatic upload over; the next start tries again", "err", err)
+		}
+	}
 	a.lang.Store(languageOf(st.Get().Language))
 	a.finder.onDone = a.refreshUI
 	if !*stateDebug {
@@ -385,7 +390,7 @@ func (a *app) companionRPCEnabled(install wowdir.Install) bool {
 
 func (a *app) autoUploadTrigger(install wowdir.Install) watch.Trigger {
 	state := a.store.Get()
-	if state.AutoUploadOff {
+	if !state.AutoUploadOn {
 		return watch.Trigger{}
 	}
 	mode := sidekick.AutoUploadOnGameExit

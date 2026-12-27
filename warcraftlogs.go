@@ -35,6 +35,9 @@ func (archonApp) LogRead(from archon.Mark) ([]archon.Event, archon.Mark) {
 	return archon.Read(archon.LogDirs(), from)
 }
 
+// With the site switched off nothing here touches Archon, not even to look for its process, and Sidekick starts it by
+// itself only once Archon's log shows a sign-in.
+
 // newWarcraftLogs makes the Warcraft Logs manager; its queue is wcl.json next to state.json.
 func (a *app) newWarcraftLogs(layout tenant.Layout) *wcl.Manager {
 	games := map[string]*watch.Game{} // used by the manager's goroutine only
@@ -58,8 +61,9 @@ func (a *app) newWarcraftLogs(layout tenant.Layout) *wcl.Manager {
 	})
 }
 
+// warcraftLogsMode is when the site gets the log. A live report starts by itself, so it needs automatic uploads.
 func warcraftLogsMode(st store.State) wcl.Mode {
-	if st.WarcraftLogsMode == string(wcl.ModeLive) {
+	if st.AutoUploadOn && st.WarcraftLogsMode == string(wcl.ModeLive) {
 		return wcl.ModeLive
 	}
 	return wcl.ModeAfter
@@ -129,10 +133,12 @@ func (a *app) mainSite(l string, st store.State, status engine.Status, ch ui.Chr
 	s := ui.Site{Key: siteMain, Name: "Chronicle", Host: ch.Site, On: true, ReportURL: status.ReportURL}
 	if forever {
 		s.Name = "Forever Logs"
-		s.Modes = modeOptions(l)
-		s.Mode = string(wcl.ModeAfter)
-		if !st.LiveUploadOff {
-			s.Mode = string(wcl.ModeLive)
+		if st.AutoUploadOn { // the choice is when a log goes up by itself
+			s.Modes = modeOptions(l)
+			s.Mode = string(wcl.ModeAfter)
+			if !st.LiveUploadOff {
+				s.Mode = string(wcl.ModeLive)
+			}
 		}
 	}
 	liveURL := ""
@@ -140,20 +146,22 @@ func (a *app) mainSite(l string, st store.State, status engine.Status, ch ui.Chr
 		liveURL = a.live.Active()
 	}
 	switch {
+	case !ch.Connected && !st.AutoUploadOn:
+		s.On, s.State, s.Detail = false, ui.SiteOff, i18n.T(l, "site.off")
 	case !ch.Connected:
 		s.State, s.Detail = ui.SiteSignIn, i18n.T(l, "site.signIn")
 	case liveURL != "":
 		s.State, s.Detail, s.ReportURL = ui.SiteLive, i18n.T(l, "site.live"), liveURL
 	case status.State == engine.StateUploading || status.State == engine.StateFinalizing:
 		s.State, s.Detail = ui.SiteUploading, i18n.Sentence(l, status.Detail)
-	case st.AutoUploadOff:
-		s.State, s.Detail = ui.SiteReady, i18n.T(l, "site.manual")
+	case !st.AutoUploadOn:
+		s.State, s.Detail = ui.SiteOff, i18n.T(l, "site.manual")
 	case s.Mode == string(wcl.ModeLive):
 		s.State, s.Detail = ui.SiteReady, i18n.T(l, "site.readyLive")
 	default:
 		s.State, s.Detail = ui.SiteReady, i18n.T(l, "site.readyAfter")
 	}
-	if s.State == ui.SiteReady && status.State == engine.StateUploaded {
+	if (s.State == ui.SiteReady || s.State == ui.SiteOff) && ch.Connected && status.State == engine.StateUploaded {
 		s.State, s.Detail = ui.SiteDone, i18n.Sentence(l, status.Detail)
 	}
 	return s
@@ -169,7 +177,9 @@ func (a *app) warcraftLogsSite(l string, st store.State) ui.Site {
 		s.State, s.Detail = ui.SiteOff, i18n.T(l, "site.wcl.off")
 		return s
 	}
-	s.Modes, s.Mode = modeOptions(l), string(warcraftLogsMode(st))
+	if st.AutoUploadOn {
+		s.Modes, s.Mode = modeOptions(l), string(warcraftLogsMode(st))
+	}
 	ws := a.wcl.Status()
 	s.ReportURL, s.At, s.File, s.Queued = ws.ReportURL, ws.At, ws.File, ws.Queued
 	s.Detail = i18n.Sentence(l, ws.Detail)
@@ -185,8 +195,8 @@ func (a *app) warcraftLogsSite(l string, st store.State) ui.Site {
 	case wcl.Starting:
 		s.State, s.Detail, s.Action = ui.SiteUploading, i18n.T(l, "site.wcl.starting"), ""
 		s.Chip = i18n.T(l, "site.wcl.startingChip")
-	case wcl.SignIn:
-		s.State, s.Action = ui.SiteSignIn, ""
+	case wcl.SignIn: // with Archon closed the button opens it for the sign-in
+		s.State = ui.SiteSignIn
 	case wcl.Uploading:
 		s.State, s.Detail, s.Action = ui.SiteUploading, i18n.T(l, "site.wcl.uploading"), ""
 	case wcl.Live:
@@ -198,6 +208,9 @@ func (a *app) warcraftLogsSite(l string, st store.State) ui.Site {
 	default:
 		s.State = ui.SiteReady
 		s.Detail = i18n.T(l, "site.readyAfter")
+		if !st.AutoUploadOn {
+			s.Detail = i18n.T(l, "site.manual")
+		}
 		if s.Mode == string(wcl.ModeLive) {
 			s.Detail = i18n.T(l, "site.wcl.readyLive")
 		}

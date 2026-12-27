@@ -78,3 +78,26 @@ func TestEndOfNoLog(t *testing.T) {
 	assert.Empty(t, events)
 	assert.Equal(t, Mark{}, mark)
 }
+
+// The lines are Archon App 9.7.121's.
+func TestTheLogTellsTheSignIn(t *testing.T) {
+	const at = "[2026-12-26T00:21:55.000Z] [info]  "
+	for line, want := range map[string][]Event{
+		`[DesktopClientUser] login-success {"source":"login","gameVersionId":"warcraft-forever","userId":1}`: {{Kind: SignedIn}},
+		`[DesktopClientUser] refresh-success {"source":"refresh-user","userId":1}`:                           {{Kind: SignedIn}},
+		`[ArchonAuth] Received new desktop client token`:                                                     {{Kind: SignedIn}},
+		`[DesktopClientUser] logout-success {"source":"logout"}`:                                             {{Kind: SignedOut}},
+		`[DesktopClientUser] login-failed {"source":"login"}`:                                                {{Kind: SignedOut}},
+		`[DesktopClientUser] login-idle {"source":"base-url-change"}`:                                        {{Kind: SignedOut}},
+		`[DesktopClientUser] autologin {"source":"attempt-autologin","autoLogInEnabled":false}`:              {{Kind: SignedOut}},
+		`[DesktopClientUser] autologin {"source":"attempt-autologin","autoLogInEnabled":true}`:               nil,
+		`[DesktopClientUser] login-request {"source":"login","hasEmail":true,"hasPassword":true}`:            nil,
+		// A new window logs this while the account stays signed in.
+		`[ArchonAuth] Clearing desktop client token on logout`: nil,
+	} {
+		dir := t.TempDir()
+		write(t, filepath.Join(dir, "archon-app-2026-12-26.000.log"), at+line+"\n")
+		events, _ := Read([]string{dir}, Mark{})
+		assert.Equal(t, want, events, line)
+	}
+}

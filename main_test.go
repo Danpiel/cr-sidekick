@@ -27,6 +27,7 @@ import (
 	"github.com/Danpiel/cr-sidekick/internal/store"
 	"github.com/Danpiel/cr-sidekick/internal/tenant"
 	"github.com/Danpiel/cr-sidekick/internal/ui"
+	"github.com/Danpiel/cr-sidekick/internal/wcl"
 	"github.com/Danpiel/cr-sidekick/internal/wowdir"
 )
 
@@ -223,6 +224,7 @@ func TestAutoUploadTriggerUsesDirectoryConfig(t *testing.T) {
 	st, err := store.Open(filepath.Join(root, "state.json"))
 	require.NoError(t, err)
 	require.NoError(t, st.Update(func(s *store.State) {
+		s.AutoUploadOn = true
 		s.WoWPaths = []string{dir}
 		s.WoWPathsSet = true
 		s.WoWLogFormats = map[string]logformat.LogFormat{
@@ -252,6 +254,7 @@ func TestAutoUploadTriggerDefaultsToOnGameExit(t *testing.T) {
 	require.NoError(t, err)
 	directoryID := sidekick.DirectoryID(dir)
 	require.NoError(t, st.Update(func(s *store.State) {
+		s.AutoUploadOn = true
 		s.WoWPaths = []string{dir}
 		s.WoWPathsSet = true
 		s.WoWLogFormats = map[string]logformat.LogFormat{directoryID: logformat.LogFormat112aCcAddon}
@@ -270,6 +273,7 @@ func TestAutoUploadTriggerHonorsExplicitDisabledConfig(t *testing.T) {
 	require.NoError(t, err)
 	directoryID := sidekick.DirectoryID(dir)
 	require.NoError(t, st.Update(func(s *store.State) {
+		s.AutoUploadOn = true
 		s.WoWLogFormats = map[string]logformat.LogFormat{directoryID: logformat.LogFormat112aCcAddon}
 		s.Config = sidekick.DefaultConfig()
 		s.Config.WoWDirectories[directoryID] = sidekick.WoWDirectoryConfig{AutoUpload: sidekick.AutoUploadDisabled}
@@ -287,6 +291,7 @@ func TestTBCConfigEnablesExitUploadWithoutSidekickStorage(t *testing.T) {
 	require.NoError(t, err)
 	directoryID := sidekick.DirectoryID(dir)
 	require.NoError(t, st.Update(func(s *store.State) {
+		s.AutoUploadOn = true
 		s.WoWPaths = []string{dir}
 		s.WoWPathsSet = true
 		s.WoWLogFormats = map[string]logformat.LogFormat{directoryID: logformat.LogFormat243CcAddon}
@@ -756,18 +761,81 @@ func TestRemoveWoWFolderRemovesTheConfiguredFolderItCameFrom(t *testing.T) {
 	require.True(t, st.Get().WoWPathsSet, "an emptied list stays managed, so detection does not bring it back")
 }
 
-func TestAutoUploadOffStopsAutomaticUploads(t *testing.T) {
+func TestAutomaticUploadsAreOffUntilSwitchedOn(t *testing.T) {
 	t.Parallel()
 	st, err := store.Open(filepath.Join(t.TempDir(), "state.json"))
 	require.NoError(t, err)
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, ".flavor.info"), []byte("Product Flavor!STRING:0\nwowf\n"), 0o644))
-	a := &app{store: st, layout: tenant.DefaultLayout}
+	a := &app{store: st, layout: tenant.DefaultLayout, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	install := wowdir.Install{Dir: dir, DetectedLogFormat: logformat.LogFormatV22Cleu}
-	require.True(t, a.autoUploadTrigger(install).OnExit)
+	require.NoError(t, st.Update(func(s *store.State) { s.WarcraftLogsMode = string(wcl.ModeLive) }))
+	uploads := func(want bool) {
+		t.Helper()
+		require.Equal(t, want, a.autoUploadTrigger(install).OnExit)
+		require.Equal(t, want, liveUploadOn(st.Get()), "the live report is an automatic upload too")
+		require.Equal(t, want, warcraftLogsMode(st.Get()) == wcl.ModeLive, "and so is Archon's")
+		require.False(t, st.Get().WarcraftLogsOn, "Warcraft Logs has a switch of its own")
+	}
+	uploads(false)
+	a.SetAutoUpload(true)
+	uploads(true)
+	a.SetAutoUpload(false)
+	uploads(false)
+	require.True(t, st.Get().AutoUploadOff)
+}
 
-	require.NoError(t, st.Update(func(s *store.State) { s.AutoUploadOff = true }))
-	require.False(t, a.autoUploadTrigger(install).OnExit)
+func TestAutoUploadOptIn(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		newState, off, signedIn, want bool
+	}{
+		"a new install":                          {newState: true, signedIn: true},
+		"0.40.0 without a sign-in":               {},
+		"0.40.0 with one: it has been uploading": {signedIn: true, want: true},
+		"0.40.0 with uploads switched off":       {off: true, signedIn: true},
+	} {
+		st, err := store.Open(filepath.Join(t.TempDir(), "state.json"))
+		require.NoError(t, err)
+		require.NoError(t, st.Update(func(s *store.State) { s.AutoUploadOff = c.off }))
+		if !c.newState && !c.off { // a sign-in that cannot be read is asked for again at the next start
+			require.Error(t, ensureAutoUploadOptIn(st, false, func() (bool, error) { return false, errors.New("keychain") }), name)
+			require.False(t, st.Get().AutoUploadOptIn, name)
+		}
+		signedIn := func() (bool, error) { return c.signedIn, nil }
+		require.NoError(t, ensureAutoUploadOptIn(st, c.newState, signedIn), name)
+		require.Equal(t, c.want, st.Get().AutoUploadOn, name)
+		require.Equal(t, c.off, st.Get().AutoUploadOff, name)
+
+		// Once only: a later sign-in switches nothing on.
+		require.NoError(t, ensureAutoUploadOptIn(st, false, func() (bool, error) { return true, nil }), name)
+		require.Equal(t, c.want, st.Get().AutoUploadOn, name)
+	}
+}
+
+// The sites as the window shows them: off on a new install, and on only with both the switch and the sign-in.
+func TestSitesAreOffByDefault(t *testing.T) {
+	t.Parallel()
+	st, err := store.Open(filepath.Join(t.TempDir(), "state.json"))
+	require.NoError(t, err)
+	a := &app{store: st, layout: tenant.DefaultLayout}
+	ch := ui.Chronicle{Target: ui.TargetForeverLogs, Site: "foreverlogs.gg"}
+	main := func() ui.Site { return a.mainSite(i18n.English, st.Get(), engine.Status{}, ch) }
+
+	require.Equal(t, ui.SiteOff, main().State)
+	require.False(t, main().On)
+	require.Equal(t, ui.SiteOff, a.warcraftLogsSite(i18n.English, st.Get()).State)
+
+	ch.Connected = true // signed in, not switched on
+	require.Equal(t, ui.SiteOff, main().State)
+	require.Empty(t, main().Modes)
+	require.Contains(t, main().Detail, "Automatic upload is off")
+
+	require.NoError(t, st.Update(func(s *store.State) { s.AutoUploadOn = true }))
+	require.Equal(t, ui.SiteReady, main().State)
+	require.Len(t, main().Modes, 2)
+	ch.Connected = false // switched on, not signed in
+	require.Equal(t, ui.SiteSignIn, main().State)
 }
 
 func TestBuildStateShowsFoldersLogsAndSettings(t *testing.T) {
@@ -800,6 +868,7 @@ func TestBuildStateShowsFoldersLogsAndSettings(t *testing.T) {
 	require.Equal(t, i18n.Russian, s.Lang)
 	require.Equal(t, ui.EngineRecording, s.Engine.State)
 	require.False(t, s.AutoUpload)
+	require.True(t, s.UploadDeclined)
 	require.False(t, s.Chronicle.Connected)
 	require.Equal(t, "forever.chronicleclassic.com", s.Chronicle.Site)
 	require.Len(t, s.Folders, 1)

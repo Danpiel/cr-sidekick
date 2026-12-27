@@ -1062,7 +1062,11 @@ func (a *app) pair(ctx context.Context) string {
 		a.token = token
 		a.tokenDirty = false
 		a.authMu.Unlock()
-		a.notify("Chronicle", "Connected. Your logs will upload automatically.")
+		if a.store.Get().AutoUploadOn {
+			a.notify("Chronicle", "Connected. Your logs will upload automatically.")
+		} else {
+			a.notify("Chronicle", "Connected. Switch on automatic upload in Sidekick to send your logs.")
+		}
 		return ""
 	case outcome == pair.Denied:
 		a.notify("Chronicle", "Pairing denied.")

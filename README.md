@@ -25,7 +25,7 @@
 > Until 0.39.0 its files kept the old name. 0.39.0 moves them by itself (see [The old name](#the-old-name)): no
 > setting or sign-in is lost.
 
-Sidekick runs on macOS, Windows, and Linux. It starts at login by default and automatically uploads supported combat logs after WoW exits. Everything is set in its settings window (a click on the tray icon opens it; the tray menu keeps only the essentials): **Combat logs** shows the upload status, whether the newest log was picked up, and the switch for automatic uploads; **Guild sync** is the bridge to the guild site; **Game & app** holds the WoW folders, start at login, updates and the interface language (English, or Russian). Each folder's `realmlist.wtf` routes its logs to the correct Chronicle site, using one Chronicle sign-in across all supported communities.
+Sidekick runs on macOS, Windows, and Linux. It starts at login by default. It uploads supported combat logs after WoW exits, or live during the game, once you sign in to the log site and switch **Upload logs automatically** on; until then no log leaves the computer by itself. Everything is set in its settings window (a click on the tray icon opens it; the tray menu keeps only the essentials): **Combat logs** shows the upload status, whether the newest log was picked up, and the switch for automatic uploads; **Guild sync** is the bridge to the guild site; **Game & app** holds the WoW folders, start at login, updates and the interface language (English, or Russian). Each folder's `realmlist.wtf` routes its logs to the correct Chronicle site, using one Chronicle sign-in across all supported communities.
 
 | WoW client | Combat logs | Communities |
 | --- | --- | --- |
@@ -48,7 +48,10 @@ log site, the default) or **Chronicle**. With Forever Logs:
 - Every combat log becomes one public report, named after the guild (or "WoW Forever") and the time the log was
   started. The site has no appending, so each log is sent whole, gzipped (the site takes up to 100 MB), when the game
   closes or on Upload now.
-- **Live** (the site's choice in **Where the logs go**, on by default) streams the log while the game runs, so a raid is on the site as it
+- **Upload logs automatically** is off until you switch it on, and signing in does not switch it on: without it nothing
+  goes up by itself, live or after the game, only what **Upload now** sends. An update from a version before 0.41.0,
+  where it was on from the start, leaves it on for those who had signed in to the log site.
+- **Live** (the site's choice in **Where the logs go** once automatic upload is on) streams the log while the game runs, so a raid is on the site as it
   happens. A live report opens once the newest log of a running WoW Forever client grows and holds a fight
   (damage or a miss), takes the new whole lines every five seconds as gzipped segments of up to 4 MB (the site's own
   Uploader contract: `/api/live/start`, `/segment`, `/heartbeat` every 30 seconds, `/finalize`), and closes when the
@@ -69,21 +72,24 @@ log site, the default) or **Chronicle**. With Forever Logs:
 The **Where the logs go** card on the Combat logs page lists every site a log goes to, with what is happening at each
 (waiting, live, uploading, uploaded, failed), the log in hand and a button for its report. Each site has its own
 **Live / After the game** choice. Forever Logs or Chronicle is the main site; **Warcraft Logs**
-(forever.warcraftlogs.com) is a second one with its own switch, so a WoW Forever log goes to both.
+(forever.warcraftlogs.com) is a second one with its own switch, off by default; with it on, a WoW Forever log goes to
+both.
 
 Warcraft Logs has no upload API and takes logs only from its own client, the
 [Archon App](https://github.com/RPGLogs/Uploaders-archon/releases/latest). Sidekick does not talk to the site: it starts
 Archon with its command line and follows Archon's log file.
 
 - **Sign-in** is Archon's: sign in to Warcraft Logs in the Archon App once, choose **World of Warcraft: Forever**
-  there, and the guild and who sees the reports. Sidekick never sees the password. If Archon is signed out when
+  there, and the guild and who sees the reports. Sidekick never sees the password. With the switch off Sidekick does not
+  touch Archon at all. With it on, it does not start Archon by itself until Archon's log shows a sign-in: the card asks
+  for it and offers **Open Archon App**, and the logs wait in the queue. If Archon is signed out all the same when
   Sidekick starts it, it waits in its window and begins the upload right after the sign-in.
 - **After the game** (the default): when the game closes and the engine archives the log, the same log is queued
   for Warcraft Logs (a hard link beside the archive, with the game's file name) and Archon is started with
   `--operation-name uploadALog --file-path <log>`. The report's code is read from Archon's log
   (`Report code: …`), the window shows the report, and Sidekick closes the Archon it started. A failed upload is tried
   three times, five minutes apart. The queue is `wcl.json` next to `state.json`.
-- **Live**: once a running WoW Forever client writes its combat log, Archon is started with
+- **Live** (it needs **Upload logs automatically**): once a running WoW Forever client writes its combat log, Archon is started with
   `--operation-name liveLog --directory-path <Logs>` (the whole file, real-time uploading) and stays open for the
   game; twenty seconds after the game closes Sidekick closes it. The log it covered is not uploaded again. A live
   report that stopped early (Archon closed during the raid) is followed by the whole log after the game.

@@ -19,16 +19,19 @@ type fakeApp struct {
 	installed bool
 	pids      []int32
 	starts    [][]string
-	stops     []bool // each Stop's force
-	events    []archon.Event
+	stops     []bool         // each Stop's force
+	events    []archon.Event // Archon's log
+	looks     int            // how often the manager looked at the app or its log
 	// closesOnAsk makes a polite Stop close the app.
 	closesOnAsk bool
 }
 
 func (f *fakeApp) Find() (string, bool) { return "archon.exe", f.installed }
 func (f *fakeApp) Running(context.Context) ([]int32, error) {
+	f.looks++
 	return f.pids, nil
 }
+func (f *fakeApp) log(ev ...archon.Event) { f.events = append(f.events, ev...) }
 func (f *fakeApp) Start(_ string, args []string) error {
 	f.starts = append(f.starts, args)
 	f.pids = []int32{100}
@@ -40,11 +43,10 @@ func (f *fakeApp) Stop(_ []int32, force bool) {
 		f.pids = nil
 	}
 }
-func (f *fakeApp) LogEnd() archon.Mark { return archon.Mark{} }
+func (f *fakeApp) LogEnd() archon.Mark { return archon.Mark{File: "log", Offset: int64(len(f.events))} }
 func (f *fakeApp) LogRead(m archon.Mark) ([]archon.Event, archon.Mark) {
-	ev := f.events
-	f.events = nil
-	return ev, m
+	f.looks++
+	return f.events[m.Offset:], f.LogEnd()
 }
 
 type fixture struct {
@@ -61,7 +63,8 @@ type fixture struct {
 
 func newFixture(t *testing.T) *fixture {
 	fx := &fixture{
-		t: t, app: &fakeApp{installed: true, closesOnAsk: true}, enabled: true, mode: ModeAfter,
+		t: t, app: &fakeApp{installed: true, closesOnAsk: true, events: []archon.Event{{Kind: archon.SignedIn}}},
+		enabled: true, mode: ModeAfter,
 		now: time.Date(2026, 12, 17, 20, 0, 0, 0, time.UTC), install: t.TempDir(),
 	}
 	require.NoError(t, os.MkdirAll(filepath.Join(fx.install, "Logs"), 0o700))
@@ -103,11 +106,58 @@ func TestOffAndNoApp(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, url)
 	assert.Zero(t, fx.step(time.Second).Queued, "nothing is queued while the site is off")
+	assert.Zero(t, fx.app.looks, "Archon is left alone while the site is off")
 
 	fx.enabled, fx.app.installed = true, false
 	st := fx.step(time.Second)
 	assert.Equal(t, NoApp, st.State)
 	assert.Empty(t, fx.app.starts)
+}
+
+// Nobody is signed in in Archon: Sidekick does not start it, live or after the game, until its log tells of a sign-in.
+func TestArchonIsNotStartedBeforeTheSignIn(t *testing.T) {
+	fx := newFixture(t)
+	fx.app.events = nil
+	fx.mode, fx.game = ModeLive, true
+	log := filepath.Join(fx.install, "Logs", "WoWCombatLog-121726_200000.txt")
+	require.NoError(t, os.WriteFile(log, []byte("fight\n"), 0o600))
+	require.NoError(t, os.Chtimes(log, fx.now, fx.now))
+	st := fx.step(time.Second)
+	assert.Equal(t, SignIn, st.State)
+	assert.Contains(t, st.Detail, "Sign in to Warcraft Logs")
+
+	fx.mode, fx.game = ModeAfter, false
+	snapshot, source := fx.archived("WoWCombatLog-121726_190000.txt")
+	_, err := fx.m.Enqueue(snapshot, source, "k1", 44)
+	require.NoError(t, err)
+	st = fx.step(time.Second)
+	assert.Equal(t, SignIn, st.State)
+	assert.Equal(t, 1, st.Queued, "the log waits for the sign-in")
+	fx.app.log(archon.Event{Kind: archon.SignedOut})
+	assert.Equal(t, SignIn, fx.step(time.Second).State)
+	assert.Empty(t, fx.app.starts)
+
+	// The user opens Archon, signs in and closes it.
+	require.NoError(t, fx.m.OpenApp())
+	fx.app.log(archon.Event{Kind: archon.SignedIn})
+	assert.Equal(t, Blocked, fx.step(time.Second).State)
+	fx.app.pids = nil
+	assert.Equal(t, Starting, fx.step(time.Second).State)
+	assert.Len(t, fx.app.starts, 2, "the user's launch, then Sidekick's")
+
+	// The sign-in is remembered; Archon's log is not read from its beginning again.
+	again := New(fx.m.cfg)
+	assert.True(t, again.st.SignedIn)
+	assert.Equal(t, int64(2), again.st.LogMark.Offset)
+}
+
+func TestAReportFromBeforeTellsOfASignIn(t *testing.T) {
+	state := filepath.Join(t.TempDir(), "wcl.json")
+	raw, err := json.Marshal(saved{Last: &Report{Code: "abcDEF12"}})
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(state, raw, 0o600))
+	assert.True(t, New(Config{StatePath: state}).st.SignedIn)
+	assert.False(t, New(Config{StatePath: filepath.Join(t.TempDir(), "wcl.json")}).st.SignedIn)
 }
 
 func TestUploadAfterTheGame(t *testing.T) {
@@ -127,10 +177,10 @@ func TestUploadAfterTheGame(t *testing.T) {
 	_, err = os.Stat(args[3])
 	require.NoError(t, err)
 
-	fx.app.events = []archon.Event{{Kind: archon.Started, BaseURL: archon.BaseURL}}
+	fx.app.log(archon.Event{Kind: archon.Started, BaseURL: archon.BaseURL})
 	assert.Equal(t, Uploading, fx.step(5*time.Second).State)
 
-	fx.app.events = []archon.Event{{Kind: archon.Report, Code: "abcDEF12"}}
+	fx.app.log(archon.Event{Kind: archon.Report, Code: "abcDEF12"})
 	st = fx.step(5 * time.Second)
 	assert.Equal(t, Uploading, st.State, "Archon is closing")
 	assert.Equal(t, []bool{false}, fx.app.stops, "Archon is asked to close, not ended")
@@ -186,7 +236,7 @@ func TestWaitsForTheSignIn(t *testing.T) {
 	assert.Contains(t, st.Detail, "Sign in to Warcraft Logs")
 	assert.Empty(t, fx.app.stops, "Archon stays open for the sign-in")
 
-	fx.app.events = []archon.Event{{Kind: archon.Started}}
+	fx.app.log(archon.Event{Kind: archon.Started})
 	assert.Equal(t, Uploading, fx.step(time.Minute).State)
 }
 
@@ -195,7 +245,7 @@ func TestAnotherGameIsEndedAtOnce(t *testing.T) {
 	snapshot, source := fx.archived("WoWCombatLog-121726_200000.txt")
 	_, _ = fx.m.Enqueue(snapshot, source, "k1", 44)
 	fx.step(time.Second)
-	fx.app.events = []archon.Event{{Kind: archon.Started, BaseURL: "https://www.warcraftlogs.com"}}
+	fx.app.log(archon.Event{Kind: archon.Started, BaseURL: "https://www.warcraftlogs.com"})
 	fx.step(time.Second)
 	assert.Equal(t, []bool{true}, fx.app.stops)
 	st := fx.step(time.Second)
@@ -210,7 +260,7 @@ func TestGivesUpAfterThreeTries(t *testing.T) {
 	_, _ = fx.m.Enqueue(snapshot, source, "k1", 44)
 	for try := 1; try <= maxTries; try++ {
 		assert.Equal(t, Starting, fx.step(retryEvery+time.Second).State, "try %d", try)
-		fx.app.events = []archon.Event{{Kind: archon.Started}}
+		fx.app.log(archon.Event{Kind: archon.Started})
 		fx.step(time.Second)
 		fx.app.pids = nil // Archon was closed mid-upload
 		st := fx.step(time.Second)
@@ -236,7 +286,7 @@ func TestLiveReportCoversTheLog(t *testing.T) {
 	require.Len(t, fx.app.starts, 1)
 	assert.Equal(t, []string{"--operation-name", "liveLog", "--directory-path", filepath.Dir(log)}, fx.app.starts[0][:4])
 
-	fx.app.events = []archon.Event{{Kind: archon.Started, Live: true}, {Kind: archon.Report, Code: "LIVE0001"}}
+	fx.app.log(archon.Event{Kind: archon.Started, Live: true}, archon.Event{Kind: archon.Report, Code: "LIVE0001"})
 	st := fx.step(5 * time.Second)
 	assert.Equal(t, Live, st.State)
 	assert.Equal(t, "https://forever.warcraftlogs.com/reports/LIVE0001", st.ReportURL)
@@ -267,7 +317,7 @@ func TestLiveReportThatStoppedEarlyIsFollowedByAnUpload(t *testing.T) {
 	require.NoError(t, os.WriteFile(log, []byte("fight\n"), 0o600))
 	require.NoError(t, os.Chtimes(log, fx.now, fx.now))
 	fx.step(time.Second)
-	fx.app.events = []archon.Event{{Kind: archon.Started, Live: true}, {Kind: archon.Report, Code: "LIVE0001"}}
+	fx.app.log(archon.Event{Kind: archon.Started, Live: true}, archon.Event{Kind: archon.Report, Code: "LIVE0001"})
 	assert.Equal(t, Live, fx.step(time.Second).State)
 
 	fx.app.pids = nil // the user closed Archon during the raid
@@ -293,7 +343,7 @@ func TestSwitchingLiveOffClosesTheReport(t *testing.T) {
 	require.NoError(t, os.WriteFile(log, []byte("fight\n"), 0o600))
 	require.NoError(t, os.Chtimes(log, fx.now, fx.now))
 	fx.step(time.Second)
-	fx.app.events = []archon.Event{{Kind: archon.Started, Live: true}, {Kind: archon.Report, Code: "LIVE0001"}}
+	fx.app.log(archon.Event{Kind: archon.Started, Live: true}, archon.Event{Kind: archon.Report, Code: "LIVE0001"})
 	fx.step(time.Second)
 
 	fx.app.closesOnAsk = false // Archon only hides to its tray

@@ -12,6 +12,8 @@
 //   - Its log (archon-app-YYYY-MM-DD.NNN.log) gets "[Uploader] Starting upload-a-log operation" or "Starting live
 //     log operation" with the parameters, and "Report code: <code>": for a live log as soon as the report exists,
 //     for an upload once the whole file is on the site and the report is closed.
+//   - The log tells the sign-in too, in its [DesktopClientUser] lines and when a new client token comes (one an
+//     hour). "Clearing desktop client token on logout" is no sign-out: every new window of the app logs it.
 package archon
 
 import (
@@ -59,6 +61,10 @@ const (
 	Report
 	// Failed: the uploader logged an error.
 	Failed
+	// SignedIn: Archon has a Warcraft Logs account in hand.
+	SignedIn
+	// SignedOut: the user signed out, or Archon started or was left without an account.
+	SignedOut
 )
 
 // Event is one thing Archon's log told.
@@ -176,6 +182,27 @@ var (
 	entryStart = regexp.MustCompile(`^\[\d{4}-\d{2}-\d{2}[T ][^\]]*\] \[(\w+)\]`)
 )
 
+// signIn reads the lines about Archon's account.
+func signIn(line string) (Kind, bool) {
+	if strings.Contains(line, "[ArchonAuth] Received new desktop client token") {
+		return SignedIn, true
+	}
+	_, rest, ok := strings.Cut(line, "[DesktopClientUser] ")
+	if !ok {
+		return 0, false
+	}
+	word, _, _ := strings.Cut(rest, " ")
+	switch word {
+	case "login-success", "refresh-success":
+		return SignedIn, true
+	case "logout-success", "logout-failed", "login-failed", "login-idle":
+		return SignedOut, true
+	case "autologin": // at the app's start; with the automatic sign-in on, the lines after it tell how it went
+		return SignedOut, strings.Contains(rest, `"autoLogInEnabled":false`)
+	}
+	return 0, false
+}
+
 // parser turns log lines into events. A started operation's parameters may follow on later lines, so its event
 // waits until the next entry begins.
 type parser struct {
@@ -200,6 +227,10 @@ func (p *parser) line(line string, events *[]Event) {
 		return
 	}
 	p.flush(events)
+	if kind, ok := signIn(line); ok {
+		*events = append(*events, Event{Kind: kind})
+		return
+	}
 	level := strings.ToLower(m[1])
 	switch {
 	case strings.Contains(line, "[Uploader] Starting upload-a-log operation"),

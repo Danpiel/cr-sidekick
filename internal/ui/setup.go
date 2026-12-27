@@ -93,10 +93,15 @@ func (u *UI) setupSteps(s State) []setupStep {
 	}
 
 	ch := s.Chronicle
-	logs := setupStep{key: "logs", done: ch.Connected}
+	logs := setupStep{key: "logs", done: ch.Connected && (s.AutoUpload || s.UploadDeclined)}
 	switch {
-	case logs.done:
+	case logs.done && s.AutoUpload:
 		logs.detail = i18n.T(L, "setup.logs.done", ch.Site)
+	case logs.done:
+		logs.detail = i18n.T(L, "site.manual")
+	case ch.Connected:
+		logs.detail = i18n.T(L, "setup.logs.signedIn", ch.Site)
+		logs.action = button("logs:on", "setup.logs.on", true, func() { u.act.SetAutoUpload(true) })
 	case ch.Pairing:
 		logs.detail = i18n.T(L, "chronicle.pairing")
 		logs.action = func(gtx C) D {

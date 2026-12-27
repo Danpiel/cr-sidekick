@@ -78,11 +78,18 @@ type State struct {
 	CRLootUploaded map[string]int64 `json:"cr_loot_uploaded,omitempty"`
 	// Language is the interface language, an i18n code; "" is English.
 	Language string `json:"language,omitempty"`
-	// AutoUploadOff turns automatic uploads off on this computer, whatever
-	// Chronicle's per-folder settings say. Manual uploads still work.
+	// AutoUploadOn lets logs leave this computer by themselves: at game exit, and
+	// live. It is off until the user switches it on, whatever Chronicle's
+	// per-folder settings say. Manual uploads work without it.
+	AutoUploadOn bool `json:"auto_upload_on,omitempty"`
+	// AutoUploadOff: the user switched automatic uploads off, so the first steps
+	// do not ask for them. Before 0.41.0 they were on unless this was set.
 	AutoUploadOff bool `json:"auto_upload_off,omitempty"`
-	// LiveUploadOff stops the live report: with it on, the log the game writes
-	// is streamed to Forever Logs during the game, not only uploaded at exit.
+	// AutoUploadOptIn records that the state went over to AutoUploadOn (or began
+	// with it), so what 0.40.0 had on is carried over once only.
+	AutoUploadOptIn bool `json:"auto_upload_opt_in,omitempty"`
+	// LiveUploadOff keeps automatic uploads to the game's exit; without it the log
+	// the game writes is streamed to Forever Logs during the game too.
 	LiveUploadOff bool `json:"live_upload_off,omitempty"`
 	// WarcraftLogsOn sends WoW Forever logs to Warcraft Logs too, through its Archon App.
 	WarcraftLogsOn bool `json:"warcraftlogs_on,omitempty"`

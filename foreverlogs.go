@@ -175,7 +175,11 @@ func (a *app) connectForeverLogs(ctx context.Context) {
 	switch {
 	case err == nil:
 		a.logger.Info("signed in to forever logs", "user", creds.Username)
-		a.notify(flogs.Name, "Signed in to Forever Logs. Your logs will upload automatically.")
+		if a.store.Get().AutoUploadOn {
+			a.notify(flogs.Name, "Signed in to Forever Logs. Your logs will upload automatically.")
+		} else {
+			a.notify(flogs.Name, "Signed in to Forever Logs. Switch on automatic upload in Sidekick to send your logs.")
+		}
 	case errors.Is(err, context.Canceled):
 		msg = "Sign-in canceled"
 	case errors.Is(err, flogs.ErrDenied):

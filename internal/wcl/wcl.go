@@ -4,6 +4,9 @@
 // Archon takes a command only on the launch that starts it, and runs one operation at a time. So the manager
 // starts Archon itself, one operation per launch, follows it in Archon's log, and closes the Archon it started
 // when the operation is over. An Archon the user opened is never closed by the manager: it waits and says so.
+//
+// While the site is switched off the manager does not touch Archon at all, and it starts Archon by itself only when
+// Archon's log shows that somebody is signed in there: until then the window asks the user to open it and sign in.
 package wcl
 
 import (
@@ -45,7 +48,7 @@ const (
 	Ready                  // nothing to send
 	Blocked                // there is work, but an Archon the user opened is running and takes no command
 	Starting               // Archon was started and has not begun the operation yet
-	SignIn                 // Archon has been open for a while without beginning: it waits for the sign-in
+	SignIn                 // nobody is signed in in Archon, so it is not started; or it was and waits for the sign-in
 	Uploading              // a finished log is going up
 	Live                   // a live report is running
 	Done                   // the last log is on the site
@@ -143,6 +146,9 @@ type saved struct {
 	Queue []Item            `json:"queue,omitempty"`
 	Done  map[string]Report `json:"done,omitempty"`
 	Last  *Report           `json:"last,omitempty"`
+	// SignedIn is whether somebody is signed in in Archon, as its log told up to LogMark.
+	SignedIn bool        `json:"signed_in,omitempty"`
+	LogMark  archon.Mark `json:"log_mark,omitzero"`
 }
 
 // session is one launch of Archon by the manager.
@@ -207,6 +213,9 @@ func New(cfg Config) *Manager {
 	}
 	if m.st.Done == nil {
 		m.st.Done = map[string]Report{}
+	}
+	if m.st.Last != nil && m.st.LogMark == (archon.Mark{}) {
+		m.st.SignedIn = true // reports made before 0.41.0 tell of a sign-in, until Archon's log says otherwise
 	}
 	return m
 }
@@ -399,16 +408,51 @@ func (m *Manager) CloseApp() {
 	m.Wake()
 }
 
+// readSignIn follows Archon's log for who is signed in there. An operation that ran is a sign-in too.
+func (m *Manager) readSignIn() {
+	m.mu.Lock()
+	from := m.st.LogMark
+	m.mu.Unlock()
+	events, mark := m.cfg.App.LogRead(from)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	was := m.st.SignedIn
+	for _, ev := range events {
+		switch ev.Kind {
+		case archon.SignedIn, archon.Started, archon.Report:
+			m.st.SignedIn = true
+		case archon.SignedOut:
+			m.st.SignedIn = false
+		}
+	}
+	m.st.LogMark = mark
+	if m.st.SignedIn != was {
+		m.cfg.Logger.Info("archon sign-in", "signed_in", m.st.SignedIn)
+		m.save()
+	}
+}
+
+// untouched tells that the site is off and nothing of Archon is in hand: then it is left alone.
+func (m *Manager) untouched(enabled bool) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return !enabled && m.session == nil && m.closing.IsZero()
+}
+
 // Step looks at Archon and the queue once and does what is due. Run calls it; tests call it directly.
 func (m *Manager) Step(ctx context.Context) {
 	now := m.cfg.Now()
-	pids, err := m.cfg.App.Running(ctx)
-	if err != nil {
-		m.cfg.Logger.Warn("list processes", "err", err)
-		return
-	}
 	enabled := m.cfg.Enabled()
 	mode := m.cfg.Mode()
+	var pids []int32
+	if !m.untouched(enabled) {
+		var err error
+		if pids, err = m.cfg.App.Running(ctx); err != nil {
+			m.cfg.Logger.Warn("list processes", "err", err)
+			return
+		}
+		m.readSignIn()
+	}
 
 	m.mu.Lock()
 	before := m.status
@@ -458,6 +502,11 @@ func (m *Manager) idle(ctx context.Context, now time.Time, pids []int32, enabled
 	exe, ok := m.cfg.App.Find()
 	if !ok {
 		m.rest(NoApp, "Install the Archon App: Warcraft Logs takes uploads only from it.")
+		return
+	}
+
+	if !m.st.SignedIn {
+		m.rest(SignIn, "Sign in to Warcraft Logs in the Archon App and choose World of Warcraft: Forever. Until then Sidekick does not start it.")
 		return
 	}
 

@@ -30,13 +30,15 @@ type State struct {
 
 	Chronicle  Chronicle
 	Engine     Engine
-	AutoUpload bool // upload automatically when the game closes (the local switch)
-	LiveUpload bool // stream the log to a live report on Forever Logs during the game
-	ReportURL  string
-	Sites      []Site // where the logs go, with what is happening at each
-	Folders    []Folder
-	Searching  bool // Sidekick is still looking for WoW on the disks
-	Game       Game
+	AutoUpload bool // logs go up by themselves (the local switch, off until the user turns it on)
+	// UploadDeclined: the user switched automatic uploads off, so the first steps do not ask for them.
+	UploadDeclined bool
+	LiveUpload     bool // stream the log to a live report on Forever Logs during the game
+	ReportURL      string
+	Sites          []Site // where the logs go, with what is happening at each
+	Folders        []Folder
+	Searching      bool // Sidekick is still looking for WoW on the disks
+	Game           Game
 
 	Guild Guild
 

@@ -36,6 +36,14 @@ func TestFirstSteps(t *testing.T) {
 		t.Error("the steps are shown until they are done or put away")
 	}
 	s.Guild.Conn, s.Chronicle.Connected, s.Folders[0].Addon.Installed = GuildConnected, true, true
+	if steps := u.setupSteps(s); done(s) != 3 || steps[3].action == nil {
+		t.Error("signed in to the log site, but nothing asks to switch the upload on")
+	}
+	s.UploadDeclined = true
+	if done(s) != 4 {
+		t.Error("the upload was switched off, but the first steps ask for it")
+	}
+	s.AutoUpload, s.UploadDeclined = true, false
 	if steps := u.setupSteps(s); done(s) != len(steps) || needsSetup(steps, false) {
 		t.Error("everything is done, but the steps are still shown")
 	}
