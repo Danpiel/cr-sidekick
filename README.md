@@ -106,6 +106,15 @@ GitHub Releases provides both installed and portable options:
 - **macOS:** a drag-to-Applications DMG, plus the zipped universal app used by automatic updates.
 - **Linux:** portable tarballs for x64 and ARM64.
 
+### Antivirus check
+
+Every release's Windows setup and program go to VirusTotal, which asks some 70 antivirus engines. The programs carry no
+Windows signature, so an engine that judges by machine learning may take one for a threat; the report behind the file's
+name has the details as of now, the table as of the release.
+
+<!-- virustotal:start -->
+<!-- virustotal:end -->
+
 ## Linux with Wine or Proton
 
 Run the native Linux Sidekick build. If automatic detection misses a launcher-managed
@@ -229,6 +238,10 @@ of the window with demo data in English and Russian; `-window -lang ru -page gui
 Put the new version in `VERSION` (`0.36.0`) and push it to `main`: `.github/workflows/auto-release.yml` tags it
 `v0.36.0` and starts the build on the tag, which tests and publishes the Windows portable and setup executables, the
 Linux tarballs and the signed checksums. A tag pushed by hand (`v0.1.0`) still releases too.
+
+Once a release is out, `.github/workflows/virustotal.yml` has VirusTotal check its Windows files and commits the result to
+this README (so pull before the next push). It needs the secret `VT_API_KEY`, the key of a VirusTotal account, and keeps
+to a free key's limits. To check a release again: Actions > VirusTotal > Run workflow.
 
 Production releases require `UPDATE_SIGNING_KEY` in GitHub Actions. Keep encrypted offline backups. Losing either private key prevents normal update-key rotation.
 

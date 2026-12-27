@@ -1,0 +1,80 @@
+# What VirusTotal's antivirus engines say about a release. Once Sidekick Build has published one, its Windows
+# setup and program go to VirusTotal and the result goes into the README, between the virustotal marks, as a
+# commit to main. A release does not wait for it and does not fail with it. By hand: Actions > VirusTotal >
+# Run workflow, for the latest release or another tag.
+#
+# Needs the secret VT_API_KEY, the key of a VirusTotal account; without it nothing is checked. A free key takes
+# four requests a minute and 500 a day: scripts/virustotal keeps to the first, a release costs 100 at most.
+name: VirusTotal
+
+on:
+  workflow_run:
+    workflows: ["Sidekick Build"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag, such as v0.41.1 (empty: the latest release)"
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: virustotal
+
+jobs:
+  check:
+    # A build of a tag is started by hand or by Auto release; pull requests, whose branch may be called anything,
+    # never get here.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event != 'pull_request' &&
+      startsWith(github.event.workflow_run.head_branch, 'v'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: write # the README
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: 'go.mod'
+          cache: true
+      - name: Fetch the release's files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.event.workflow_run.head_branch }}
+        run: |
+          if [ -z "$TAG" ]; then
+            TAG=$(gh release view --json tagName -q .tagName)
+          fi
+          if ! [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::$TAG is not a release tag like v0.41.1"
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/release"
+          gh release download "$TAG" --dir "$RUNNER_TEMP/release" \
+            -p CR-Sidekick-Setup-windows-amd64.exe -p CR-Sidekick-windows-amd64.exe
+          echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
+      - name: Ask VirusTotal
+        env:
+          VT_API_KEY: ${{ secrets.VT_API_KEY }}
+        run: |
+          go run ./scripts/virustotal -version "$VERSION" -readme README.md \
+            "$RUNNER_TEMP/release/CR-Sidekick-Setup-windows-amd64.exe" \
+            "$RUNNER_TEMP/release/CR-Sidekick-windows-amd64.exe"
+          sed -n '/virustotal:start/,/virustotal:end/p' README.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Put the result into the README
+        run: |
+          if git diff --quiet -- README.md; then
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "README: VirusTotal on $VERSION" -- README.md
+          git pull --rebase origin main
+          git push origin HEAD:main
