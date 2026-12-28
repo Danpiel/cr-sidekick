@@ -44,28 +44,38 @@ type BossKill struct {
 	// Group is who was there when the boss died, "Name Surname:CLASS;…", since
 	// addon 1.22.0; "" for none.
 	Group string `json:"group,omitempty"`
+	// Lockout is the number of the lockout the kill is in, since addon 2.1.2;
+	// filled in later, as Resets, by the character that saw the kill.
+	Lockout string `json:"lockout,omitempty"`
 }
 
 // Fingerprint identifies this version of the kill: every field the addon
 // saves, so filling in Index, Count or Resets makes a new version that goes up
-// again. A kill without a Group keeps the fingerprint it had before there was
-// one, so an update of Sidekick sends no old kill again.
+// again. A kill without a Group or a Lockout keeps the fingerprint it had before
+// there was one, so an update of Sidekick sends no old kill again.
 func (k BossKill) Fingerprint() string {
 	fields := []any{k.UID, k.Raid, k.Instance, k.Zone, k.Encounter, k.Name, k.At, k.By, k.Index, k.Count, k.Resets}
 	if k.Group != "" {
 		fields = append(fields, k.Group)
 	}
+	if k.Lockout != "" {
+		fields = append(fields, "lockout", k.Lockout)
+	}
 	return fingerprint(fields...)
 }
 
 // details counts the fields the addon fills in only after the kill (Index,
-// Count, Resets); the more of them a record has, the further along it is.
+// Count, Resets, Lockout); the more of them a record has, the further along it
+// is.
 func (k BossKill) details() int {
 	n := 0
 	for _, v := range []int64{k.Index, k.Count, k.Resets} {
 		if v > 0 {
 			n++
 		}
+	}
+	if k.Lockout != "" {
+		n++
 	}
 	return n
 }
@@ -94,6 +104,7 @@ func killsFromDB(db *Table) []BossKill {
 			Count:     luaInt(t.Get("Count")),
 			Resets:    luaInt(t.Get("Resets")),
 			Group:     luaText(t.Get("Group")),
+			Lockout:   luaText(t.Get("Lockout")),
 		}
 		if k.UID == "" || k.Raid <= 0 {
 			continue

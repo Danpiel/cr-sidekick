@@ -341,7 +341,7 @@ Bearer, officer. JSON body, at most 50 kills:
 ```json
 {"kills": [{"uid": "k:42:664", "raid": 42, "instance": 409, "zone": "Огненные Недра", "encounter": 664,
   "name": "Магмадар", "at": 1764870900, "by": "Данпиэль", "index": 2, "count": 10, "resets": 1765335600,
-  "group": "Данпиэль Вечнорастущий:DRUID;Тошка:MAGE"}]}
+  "group": "Данпиэль Вечнорастущий:DRUID;Тошка:MAGE", "lockout": "1236"}]}
 ```
 
 → `200 {"results": [{"uid": "k:42:664", "status": "added" | "updated" | "unchanged" | "rejected", "raid": 42,
@@ -360,6 +360,10 @@ Bearer, officer. JSON body, at most 50 kills:
   members of the officer's group online and near, or in the instance by the raid's list, as `Name Surname:CLASS`
   joined by `;` (the surname when the client tells it, the class token or nothing). The site shows from it who was in
   the raid beside who signed up, and counts the attendance by it; a kill sent without a `group` takes none away.
+- `lockout` is the number of the lockout the kill is in, as the game's raid info has it (addon 2.1.2, Sidekick 0.41.2
+  and newer; left out otherwise, and until the game tells it): a text, `"<high half>:<low half>"` when the number has
+  two halves. The raids of a zone in one week that share it went on in one lockout; without it the site tells them by
+  who was there. A kill sent without a `lockout` takes none away.
 - `status` of a result: `added` (a kill new to the site), `updated` (the site had the kill and changed it, the
   details filled in for one), `unchanged` (the site had it so already, from this officer or another), `rejected`
   with the reason in `error` (an unknown raid, for one). All four are final for that version of the kill: Sidekick
@@ -597,6 +601,7 @@ The boss kills an officer's addon saw in guild raids are next to them, one recor
 				["Index"] = 2,
 				["Count"] = 10,
 				["Resets"] = 1765335600,
+				["Lockout"] = "1236",
 			}, -- [1]
 		},
 ```
@@ -604,15 +609,15 @@ The boss kills an officer's addon saw in guild raids are next to them, one recor
 - `Uid` is `k:<Raid>:<Encounter>`. `Raid` is the site raid the addon matched the instance to, `Instance` the
   game's instance id and `Zone` its name as the client shows it, `Encounter` the game's encounter id and `Name` the
   boss's name as the client shows it, `At` when the boss died, `By` the officer.
-- `Index` (the boss's place in the lockout), `Count` (the bosses the lockout has) and `Resets` (when the lockout
-  resets, Unix seconds) are nil until the client's raid info refreshes after the kill; the addon then fills them in
-  on the same record (the same `Uid`).
+- `Index` (the boss's place in the lockout), `Count` (the bosses the lockout has), `Resets` (when the lockout
+  resets, Unix seconds) and `Lockout` (its number, told only by the character that saw the kill) are nil until the
+  client's raid info refreshes after the kill; the addon then fills them in on the same record (the same `Uid`).
 - Sidekick uploads a record when its `Uid` is new or its fingerprint (all its fields) differs from the version
   the site last answered for, from every account's file, so a record whose details were filled in goes up again;
   records without `Uid` or `Raid` are skipped. A record has no time of change, so of the same `Uid` in several
-  files Sidekick takes the one with the most of `Index`, `Count` and `Resets` filled in (of equal ones, the same
+  files Sidekick takes the one with the most of `Index`, `Count`, `Resets` and `Lockout` filled in (of equal ones, the same
   one every time): a stale copy of an account folder, or an account that left the raid before its raid info
-  refreshed, cannot undo the details another file has. It sends every field, `index`, `count` and `resets` only
+  refreshed, cannot undo the details another file has. It sends every field, `index`, `count`, `resets` and `lockout` only
   when known.
 - A kill whose version the game saved at or before `uploaded.kills` in `LootSync.lua` is on the site in that
   version.

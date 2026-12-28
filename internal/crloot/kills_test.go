@@ -36,6 +36,9 @@ func writeSavedKills(t *testing.T, path string, kills ...BossKill) {
 		if k.Group != "" {
 			fmt.Fprintf(&b, "[\"Group\"] = %s,\n", luaString(k.Group))
 		}
+		if k.Lockout != "" {
+			fmt.Fprintf(&b, "[\"Lockout\"] = %s,\n", luaString(k.Lockout))
+		}
 		fmt.Fprintf(&b, "}, -- [%d]\n", i+1)
 	}
 	b.WriteString("},\n},\n}\n")
@@ -341,7 +344,7 @@ func TestKillsFromRealisticSavedVariables(t *testing.T) {
 func TestKillsFromSavedVariablesEdges(t *testing.T) {
 	t.Parallel()
 	kills, err := KillsFromSavedVariables([]byte(`ChronicleCompanionForeverDB = { loot = { Kills = {
-		{ Uid = "k:1:5", Raid = 1, Instance = "409", Zone = 5, Encounter = 5.4, Name = "A", At = 7, By = "B", Index = "2", Count = 10, Resets = 99 },
+		{ Uid = "k:1:5", Raid = 1, Instance = "409", Zone = 5, Encounter = 5.4, Name = "A", At = 7, By = "B", Index = "2", Count = 10, Resets = 99, Lockout = "1236" },
 		{ Uid = "k:2:6", Raid = 2, Encounter = 6, Index = nil },
 		{ Raid = 3, Encounter = 7 },
 		{ Uid = "k:0:8", Raid = 0, Encounter = 8 },
@@ -350,7 +353,7 @@ func TestKillsFromSavedVariablesEdges(t *testing.T) {
 	} } }`))
 	require.NoError(t, err)
 	require.Equal(t, []BossKill{
-		{UID: "k:1:5", Raid: 1, Instance: 409, Zone: "5", Encounter: 5, Name: "A", At: 7, By: "B", Index: 2, Count: 10, Resets: 99},
+		{UID: "k:1:5", Raid: 1, Instance: 409, Zone: "5", Encounter: 5, Name: "A", At: 7, By: "B", Index: 2, Count: 10, Resets: 99, Lockout: "1236"},
 		{UID: "k:2:6", Raid: 2, Encounter: 6},
 	}, kills, "records without a Uid or a raid are skipped")
 
@@ -358,15 +361,15 @@ func TestKillsFromSavedVariablesEdges(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, kills)
 
-	// The JSON of the contract: index, count and resets only when known.
+	// The JSON of the contract: index, count, resets and lockout only when known.
 	full := BossKill{UID: "k:12:3001", Raid: 12, Instance: 2985, Zone: "Курганные глубины", Encounter: 3001, Name: "Босс", At: 1765400000,
-		By: "Danpiel", Index: 3, Count: 13, Resets: 1765944000}
+		By: "Danpiel", Index: 3, Count: 13, Resets: 1765944000, Lockout: "1236"}
 	bare := full
-	bare.Index, bare.Count, bare.Resets = 0, 0, 0
+	bare.Index, bare.Count, bare.Resets, bare.Lockout = 0, 0, 0, ""
 	body, err := json.Marshal([]BossKill{full, bare})
 	require.NoError(t, err)
 	require.Equal(t, `[{"uid":"k:12:3001","raid":12,"instance":2985,"zone":"Курганные глубины","encounter":3001,"name":"Босс","at":1765400000,`+
-		`"by":"Danpiel","index":3,"count":13,"resets":1765944000},`+
+		`"by":"Danpiel","index":3,"count":13,"resets":1765944000,"lockout":"1236"},`+
 		`{"uid":"k:12:3001","raid":12,"instance":2985,"zone":"Курганные глубины","encounter":3001,"name":"Босс","at":1765400000,"by":"Danpiel"}]`,
 		string(body))
 
@@ -383,6 +386,7 @@ func TestKillsFromSavedVariablesEdges(t *testing.T) {
 		"index":     func(k *BossKill) { k.Index++ },
 		"count":     func(k *BossKill) { k.Count++ },
 		"resets":    func(k *BossKill) { k.Resets++ },
+		"lockout":   func(k *BossKill) { k.Lockout = "1237" },
 	} {
 		changed := full
 		change(&changed)
@@ -402,12 +406,15 @@ func TestMergeKillsPrefersDetails(t *testing.T) {
 	all.Index, all.Count, all.Resets = 2, 10, 1765335600
 	other := all
 	other.By, other.At = "Кексик", 101
+	numbered := all
+	numbered.Lockout = "1236"
 	for _, c := range []struct {
 		a, b BossKill
 		want BossKill
 	}{
 		{bare, all, all},
 		{index, all, all},
+		{all, numbered, numbered},
 		{bare, index, index},
 	} {
 		for _, files := range []map[string]*savedFile{
@@ -447,7 +454,7 @@ print("ok")
 	require.Equal(t, offSum, LootSyncSHA256(nil, nil, Features{Roster: true}, Uploaded{}, Crafts{}, nil))
 }
 
-// A kill without a group keeps the fingerprint of the versions before groups:
+// A kill without a group or a lockout's number keeps the fingerprint of the versions before them:
 // the ledger's old answers stay good, and no old kill goes up again.
 func TestKillFingerprintWithoutGroup(t *testing.T) {
 	t.Parallel()
