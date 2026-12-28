@@ -113,12 +113,12 @@ Windows signature, so an engine that judges by machine learning may take one for
 name has the details as of now, the table as of the release.
 
 <!-- virustotal:start -->
-[VirusTotal](https://www.virustotal.com) on the Windows files of **0.41.1**, 2026-12-27:
+[VirusTotal](https://www.virustotal.com) on the Windows files of **0.41.2**, 2026-12-28:
 
 | File and its report | Engines that found something | Microsoft Defender |
 | --- | --- | --- |
-| [CR-Sidekick-Setup-windows-amd64.exe](https://www.virustotal.com/gui/file/3ee3fc49823c2a8f68bd53663d06abbee706c39300e229dc8296ed3042ae9918) | 2 of 70: Kingsoft `malware.kb.a.719`, Trapmine `malicious.moderate.ml.score` | clean |
-| [CR-Sidekick-windows-amd64.exe](https://www.virustotal.com/gui/file/c5776ef89559f39651453853572ae4368618946211965688ae065f8059bf898e) | 1 of 69: Trapmine `suspicious.low.ml.score` | clean |
+| [CR-Sidekick-Setup-windows-amd64.exe](https://www.virustotal.com/gui/file/d8e7c1737efb584a1a7c3b0b0c5a66c0dffe89ad51264af5481cdb5015ec8a5d) | 2 of 63: Kingsoft `malware.kb.a.711`, Trapmine `malicious.moderate.ml.score` | clean |
+| [CR-Sidekick-windows-amd64.exe](https://www.virustotal.com/gui/file/b4d717f83b48d67b887d59b4f9bf6713f00e6c65794ed30b8e28f879b926f955) | 1 of 70: Trapmine `suspicious.low.ml.score` | clean |
 <!-- virustotal:end -->
 
 ## Linux with Wine or Proton
