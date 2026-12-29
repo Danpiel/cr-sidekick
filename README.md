@@ -233,7 +233,8 @@ Windows builds are pure Go (`CGO_ENABLED=0`). The settings window is [Gio](https
 these libraries on Linux (Debian and Ubuntu package names):
 
 ```sh
-sudo apt-get install libwayland-dev libx11-dev libx11-xcb-dev libxkbcommon-x11-dev libgles2-mesa-dev \n  libegl1-mesa-dev libffi-dev libxcursor-dev libvulkan-dev
+sudo apt-get install libwayland-dev libx11-dev libx11-xcb-dev libxkbcommon-x11-dev libgles2-mesa-dev \
+  libegl1-mesa-dev libffi-dev libxcursor-dev libvulkan-dev
 ```
 
 A Linux build without cgo still works, with the tray only. `go run ./scripts/ui-screenshot -out shots` draws every page
