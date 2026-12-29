@@ -207,3 +207,23 @@ jobs:
               --title "CR Sidekick ${GITHUB_REF_NAME#v}" \
               --generate-notes
           fi
+
+  # VirusTotal checks what was just published. Started from here, as a release by Auto release is built with the
+  # workflow's own token, and the end of such a build starts no workflow_run; workflow_dispatch does work. A release
+  # that is out stays good when the check cannot be started.
+  virustotal:
+    name: Start the VirusTotal check
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: package
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    permissions:
+      actions: write
+    steps:
+      - name: Start VirusTotal on this release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh workflow run virustotal.yml --ref main -f tag="$GITHUB_REF_NAME"
+          echo "Started the VirusTotal check of $GITHUB_REF_NAME." >> "$GITHUB_STEP_SUMMARY"

@@ -245,9 +245,9 @@ Put the new version in `VERSION` (`0.36.0`) and push it to `main`: `.github/work
 `v0.36.0` and starts the build on the tag, which tests and publishes the Windows portable and setup executables, the
 Linux tarballs and the signed checksums. A tag pushed by hand (`v0.1.0`) still releases too.
 
-Once a release is out, `.github/workflows/virustotal.yml` has VirusTotal check its Windows files and commits the result to
-this README (so pull before the next push). It needs the secret `VT_API_KEY`, the key of a VirusTotal account, and keeps
-to a free key's limits. To check a release again: Actions > VirusTotal > Run workflow.
+Once a release is out, the build starts `.github/workflows/virustotal.yml`, which has VirusTotal check its Windows files
+and commits the result to this README (so pull before the next push). It needs the secret `VT_API_KEY`, the key of a
+VirusTotal account, and keeps to a free key's limits. To check a release again: Actions > VirusTotal > Run workflow.
 
 Production releases require `UPDATE_SIGNING_KEY` in GitHub Actions. Keep encrypted offline backups. Losing either private key prevents normal update-key rotation.
 

@@ -1,16 +1,13 @@
-# What VirusTotal's antivirus engines say about a release. Once Sidekick Build has published one, its Windows
-# setup and program go to VirusTotal and the result goes into the README, between the virustotal marks, as a
-# commit to main. A release does not wait for it and does not fail with it. By hand: Actions > VirusTotal >
-# Run workflow, for the latest release or another tag.
+# What VirusTotal's antivirus engines say about a release. Sidekick Build starts this once it has published one:
+# its Windows setup and program go to VirusTotal and the result goes into the README, between the virustotal
+# marks, as a commit to main. A release does not wait for it and does not fail with it. By hand: Actions >
+# VirusTotal > Run workflow, for the latest release or another tag.
 #
 # Needs the secret VT_API_KEY, the key of a VirusTotal account; without it nothing is checked. A free key takes
 # four requests a minute and 500 a day: scripts/virustotal keeps to the first, a release costs 100 at most.
 name: VirusTotal
 
 on:
-  workflow_run:
-    workflows: ["Sidekick Build"]
-    types: [completed]
   workflow_dispatch:
     inputs:
       tag:
@@ -25,13 +22,6 @@ concurrency:
 
 jobs:
   check:
-    # A build of a tag is started by hand or by Auto release; pull requests, whose branch may be called anything,
-    # never get here.
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event != 'pull_request' &&
-      startsWith(github.event.workflow_run.head_branch, 'v'))
     runs-on: ubuntu-latest
     timeout-minutes: 35
     permissions:
@@ -47,7 +37,7 @@ jobs:
       - name: Fetch the release's files
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag || github.event.workflow_run.head_branch }}
+          TAG: ${{ inputs.tag }}
         run: |
           if [ -z "$TAG" ]; then
             TAG=$(gh release view --json tagName -q .tagName)
